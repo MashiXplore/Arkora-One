@@ -48,7 +48,14 @@ export const userService = {
   },
 
   /** Obtiene métricas del módulo */
-  async getMetrics(): Promise<ApiResponse<{ total: number; active: number; inactive: number }>> {
+  async getMetrics(): Promise<
+    ApiResponse<{
+      total: number;
+      active: number;
+      inactive: number;
+      byRole?: { roleId: number; roleName: string; count: number }[];
+    }>
+  > {
     const res = await fetch(`${BASE}/metrics`);
     return res.json();
   },

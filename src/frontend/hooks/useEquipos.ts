@@ -59,6 +59,8 @@ export function useCreateEquipo() {
       queryClient.invalidateQueries({ queryKey: [MARCAS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TIPOS_EQUIPO_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [MODELOS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['ordenes'] });
+      queryClient.invalidateQueries({ queryKey: ['incidencias', 'historial-equipo'] });
     },
   });
 }
@@ -73,6 +75,8 @@ export function useUpdateEquipo() {
       queryClient.invalidateQueries({ queryKey: [MARCAS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TIPOS_EQUIPO_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [MODELOS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['ordenes'] });
+      queryClient.invalidateQueries({ queryKey: ['incidencias', 'historial-equipo'] });
     },
   });
 }
@@ -86,6 +90,8 @@ export function useDeleteEquipo() {
       queryClient.invalidateQueries({ queryKey: [MARCAS_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [TIPOS_EQUIPO_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [MODELOS_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['ordenes'] });
+      queryClient.invalidateQueries({ queryKey: ['incidencias', 'historial-equipo'] });
     },
   });
 }

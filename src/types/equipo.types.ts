@@ -30,13 +30,21 @@ export interface CreateMarcaPayload {
 
 export interface UpdateMarcaPayload extends Partial<CreateMarcaPayload> {}
 
+export interface MarcaTipoAsociada {
+  id: number;
+  marcaId: number;
+  tipoEquipoId: number;
+  marca: Marca;
+}
+
 export interface TipoEquipo {
   id: number;
   nombre: string;
   slug: string;
   estado: boolean;
-  marcaId: number | null;
+  marcaId?: number | null;
   marca?: Marca | null;
+  marcas_asociadas?: MarcaTipoAsociada[];
   createdAt: string | Date;
   updatedAt: string | Date;
   _count?: {
@@ -49,6 +57,7 @@ export interface CreateTipoEquipoPayload {
   nombre: string;
   slug?: string;
   marcaId?: number | null;
+  marcaIds?: number[];
   estado?: boolean;
 }
 
@@ -133,6 +142,14 @@ export interface EquipoMetricsDistribution {
   id: number;
   name: string;
   count: number;
+  asignados?: number;
+  disponibles?: number;
+}
+
+export interface EquipoMetricsAgency {
+  name: string;
+  count: number;
+  sucursal?: string;
 }
 
 export interface EquipoMetrics {
@@ -148,4 +165,7 @@ export interface EquipoMetrics {
   totalModelos: number;
   byTipo: EquipoMetricsDistribution[];
   byMarca: EquipoMetricsDistribution[];
+  byAgencia?: EquipoMetricsAgency[];
+  totalCustodios?: number;
+  totalFuncionarios?: number;
 }

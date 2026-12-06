@@ -1,373 +1,323 @@
 // src/frontend/components/modules/ordenes/OrdenesMetrics.tsx
-// Métricas visuales del módulo de Órdenes de Servicio e Informes
-// Skill: react-modernization, modern-web-guidance-plugin
+// Métricas consolidadas del módulo unificado: Servicio Técnico + Custodia + Bitácora Interna
+// Skill: react-modernization, enterprise-ui-design
 
 'use client';
 
 import {
   Wrench,
   Clock,
-  CheckCircle2,
-  FileCheck2,
-  AlertTriangle,
-  Flame,
-  ShieldAlert,
-  Layers,
+  ClipboardCheck,
+  BookOpen,
 } from 'lucide-react';
-import { useOrdenMetrics } from '@/frontend/hooks/useOrdenes';
-import type { OrdenMetrics } from '@/types/orden.types';
+import { useOrdenUnifiedMetrics } from '@/frontend/hooks/useOrdenes';
+import type { OrdenUnifiedMetrics } from '@/types/orden.types';
 
 export function OrdenesMetrics() {
-  const { data, isLoading } = useOrdenMetrics();
+  const { data, isLoading } = useOrdenUnifiedMetrics();
 
-  const metrics: OrdenMetrics =
+  const metrics: OrdenUnifiedMetrics =
     data && 'success' in data && data.success && data.data
-      ? (data.data as OrdenMetrics)
+      ? data.data
       : {
-          total: 0,
-          creado: 0,
-          en_proceso: 0,
-          finalizado: 0,
-          entregado: 0,
-          cancelado: 0,
+          totalOperaciones: 0,
+          totalServicios: 0,
+          serviciosAbiertos: 0,
+          serviciosResueltos: 0,
           conInforme: 0,
-          sinInforme: 0,
+          equiposAsignados: 0,
+          equiposDisponibles: 0,
+          totalBitacora: 0,
+          prestamosActivos: 0,
+          enLaboratorio: 0,
+          trasvasesPieza: 0,
+          byCategoria: { servicio: 0, asignacion: 0, bitacora: 0 },
+          byFlujo: [],
           byPrioridad: [],
-          byTipoServicio: [],
           byTecnico: [],
         };
 
-  const total = metrics.total || 0;
-  const enProceso = metrics.en_proceso || 0;
-  const creado = metrics.creado || 0;
-  const resueltos = (metrics.finalizado || 0) + (metrics.entregado || 0);
-  const conInforme = metrics.conInforme || 0;
+  const totalOps = metrics.totalOperaciones || 0;
+  const pctResueltos =
+    metrics.totalServicios > 0
+      ? Math.round((metrics.serviciosResueltos / metrics.totalServicios) * 100)
+      : 0;
 
-  const resueltoPercent = total > 0 ? Math.round((resueltos / total) * 100) : 0;
-  const procesoPercent = total > 0 ? Math.round((enProceso / total) * 100) : 0;
-  const informePercent = total > 0 ? Math.round((conInforme / total) * 100) : 0;
-
-  // Donut SVG circumference (r=36 -> 226.19)
+  // Donut SVG (r=36, circunferencia = 226.19)
   const circumference = 2 * Math.PI * 36;
-  const pCreado = total > 0 ? (creado / total) * circumference : 0;
-  const pProceso = total > 0 ? (enProceso / total) * circumference : 0;
-  const pResuelto = total > 0 ? (resueltos / total) * circumference : 0;
-  const pCancelado = total > 0 ? ((metrics.cancelado || 0) / total) * circumference : 0;
+  const pServicio = totalOps > 0 ? (metrics.byCategoria.servicio / totalOps) * circumference : 0;
+  const pAsignacion =
+    totalOps > 0 ? (metrics.byCategoria.asignacion / totalOps) * circumference : 0;
+  const pBitacora = totalOps > 0 ? (metrics.byCategoria.bitacora / totalOps) * circumference : 0;
 
-  // Servicios
-  const tiposServicio = metrics.byTipoServicio || [];
-  const maxServicio = Math.max(...tiposServicio.map((t) => t.count), 1);
-
-  // Formato legible para nombres de servicio
-  const formatServicioName = (name: string) => {
-    switch (name) {
-      case 'mantenimiento_preventivo':
-        return 'Mant. Preventivo';
-      case 'mantenimiento_correctivo':
-        return 'Mant. Correctivo';
-      case 'reparacion':
-        return 'Reparación';
-      case 'diagnostico':
-        return 'Diagnóstico';
-      case 'instalacion':
-        return 'Instalación';
-      default:
-        return name;
-    }
-  };
+  const maxFlujo = Math.max(...metrics.byFlujo.map((f) => f.count), 1);
 
   return (
-    <div className="space-y-3">
-      {/* Fila 1: Tarjetas Resumen KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Total Órdenes */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm transition hover:shadow-md">
+    <div className="space-y-2.5">
+      {/* Fila 1: 4 KPIs consolidados */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Órdenes</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 dark:text-blue-400">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d]">
+              Operaciones Totales
+            </span>
+            <div className="w-7 h-7 rounded-[4px] bg-[#eff6fc] dark:bg-[#002e5a]/50 flex items-center justify-center text-[#0078d4] dark:text-[#a3c9ff]">
               <Wrench className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 dark:text-white">
-              {isLoading ? '...' : total}
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#1a1c1c] dark:text-[#f1f0ef] tabular-nums">
+              {isLoading ? '—' : totalOps}
             </span>
-            <span className="text-xs text-slate-400">órdenes emitidas</span>
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+              {metrics.conInforme} informes
+            </span>
           </div>
         </div>
 
-        {/* En Atención Activa */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm transition hover:shadow-md">
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">En Atención / Taller</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600 dark:text-amber-400">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d]">
+              Servicios en Atención
+            </span>
+            <div className="w-7 h-7 rounded-[4px] bg-[#fff4ce] dark:bg-amber-950/50 flex items-center justify-center text-[#d83b01] dark:text-amber-400">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-              {isLoading ? '...' : enProceso + creado}
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#d83b01] dark:text-amber-400 tabular-nums">
+              {isLoading ? '—' : metrics.serviciosAbiertos}
             </span>
-            <span className="text-xs text-amber-600/80 dark:text-amber-400/80 font-medium">
-              {creado} nuevas / {enProceso} en curso
-            </span>
-          </div>
-        </div>
-
-        {/* Resueltas / Entregadas */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm transition hover:shadow-md">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Finalizadas / Listas</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-              {isLoading ? '...' : resueltos}
-            </span>
-            <span className="text-xs text-emerald-600/80 dark:text-emerald-400/80 font-medium">
-              {resueltoPercent}% tasa de éxito
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+              {pctResueltos}% resueltas ({metrics.totalServicios})
             </span>
           </div>
         </div>
 
-        {/* Con Informe Técnico */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm transition hover:shadow-md">
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Informes Técnicos</span>
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-              <FileCheck2 className="w-4 h-4" />
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d]">
+              Equipos en Custodia
+            </span>
+            <div className="w-7 h-7 rounded-[4px] bg-[#dff6dd] dark:bg-emerald-950/50 flex items-center justify-center text-[#107c10] dark:text-emerald-400">
+              <ClipboardCheck className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-              {isLoading ? '...' : conInforme}
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#107c10] dark:text-emerald-400 tabular-nums">
+              {isLoading ? '—' : metrics.equiposAsignados}
             </span>
-            <span className="text-xs text-indigo-600/80 dark:text-indigo-400/80 font-medium">
-              {informePercent}% documentadas
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+              {metrics.equiposDisponibles} en almacén
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d]">
+              Bitácora Interna
+            </span>
+            <div className="w-7 h-7 rounded-[4px] bg-[#f5f0fa] dark:bg-purple-950/50 flex items-center justify-center text-[#8764b8] dark:text-purple-400">
+              <BookOpen className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-[#8764b8] dark:text-purple-400 tabular-nums">
+              {isLoading ? '—' : metrics.totalBitacora}
+            </span>
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+              {metrics.prestamosActivos} prést. · {metrics.enLaboratorio} lab.
             </span>
           </div>
         </div>
       </div>
 
-      {/* Fila 2: Gráficos Visuales Compactos */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        {/* Gráfico 1: Donut de Estados */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Estados de Órdenes
+      {/* Fila 2: 3 Gráficos compactos variados */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+        {/* Gráfico 1: Donut de Composición de Operaciones */}
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">
+              Composición de Operaciones
             </span>
-            <span className="text-[11px] text-slate-400 font-mono">
-              {total} órdenes
-            </span>
+            <span className="text-[11px] text-[#605e5c] font-mono">{totalOps}</span>
           </div>
 
           <div className="flex items-center justify-center gap-4 py-1">
-            {/* SVG Donut */}
             <div className="relative w-24 h-24 flex items-center justify-center shrink-0">
-              <svg className="w-24 h-24 -rotate-90 transform" viewBox="0 0 88 88">
-                {/* Background Ring */}
+              <svg className="w-24 h-24 -rotate-90" viewBox="0 0 88 88">
                 <circle
                   cx="44"
                   cy="44"
                   r="36"
                   strokeWidth="8"
-                  className="stroke-slate-100 dark:stroke-slate-800"
+                  className="stroke-[#f4f3f2] dark:stroke-[#2f3130]"
                   fill="none"
                 />
-                {total > 0 && (
+                {totalOps > 0 && (
                   <>
-                    {/* Creado (Azul) */}
                     <circle
                       cx="44"
                       cy="44"
                       r="36"
                       strokeWidth="8"
-                      strokeDasharray={`${pCreado} ${circumference}`}
+                      strokeDasharray={`${pServicio} ${circumference}`}
                       strokeDashoffset="0"
-                      className="stroke-blue-500"
-                      strokeLinecap="round"
+                      stroke="#0078d4"
                       fill="none"
                     />
-                    {/* En Proceso (Ámbar) */}
                     <circle
                       cx="44"
                       cy="44"
                       r="36"
                       strokeWidth="8"
-                      strokeDasharray={`${pProceso} ${circumference}`}
-                      strokeDashoffset={`${-pCreado}`}
-                      className="stroke-amber-500"
-                      strokeLinecap="round"
+                      strokeDasharray={`${pAsignacion} ${circumference}`}
+                      strokeDashoffset={`${-pServicio}`}
+                      stroke="#107c10"
                       fill="none"
                     />
-                    {/* Finalizado / Entregado (Esmeralda) */}
                     <circle
                       cx="44"
                       cy="44"
                       r="36"
                       strokeWidth="8"
-                      strokeDasharray={`${pResuelto} ${circumference}`}
-                      strokeDashoffset={`${-(pCreado + pProceso)}`}
-                      className="stroke-emerald-500"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                    {/* Cancelado (Rojo) */}
-                    <circle
-                      cx="44"
-                      cy="44"
-                      r="36"
-                      strokeWidth="8"
-                      strokeDasharray={`${pCancelado} ${circumference}`}
-                      strokeDashoffset={`${-(pCreado + pProceso + pResuelto)}`}
-                      className="stroke-rose-500"
-                      strokeLinecap="round"
+                      strokeDasharray={`${pBitacora} ${circumference}`}
+                      strokeDashoffset={`${-(pServicio + pAsignacion)}`}
+                      stroke="#8764b8"
                       fill="none"
                     />
                   </>
                 )}
               </svg>
               <div className="absolute flex flex-col items-center justify-center text-center">
-                <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                  {resueltoPercent}%
+                <span className="text-sm font-bold text-[#1a1c1c] dark:text-[#f1f0ef]">
+                  {totalOps}
                 </span>
-                <span className="text-[9px] text-slate-400 font-medium">éxito</span>
+                <span className="text-[9px] text-[#605e5c]">total</span>
               </div>
             </div>
 
-            {/* Leyenda Compacta */}
-            <div className="space-y-1 text-xs min-w-0 flex-1">
+            <div className="space-y-1.5 text-xs flex-1 min-w-0">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 truncate">
-                  <div className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-                  <span className="text-slate-600 dark:text-slate-400 truncate">Creadas</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#0078d4] shrink-0" />
+                  <span className="text-[#404752] dark:text-[#c0c7d4] truncate">Servicios</span>
                 </div>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 ml-2">{creado}</span>
+                <span className="font-bold text-[#1a1c1c] dark:text-[#f1f0ef] tabular-nums">
+                  {metrics.byCategoria.servicio}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 truncate">
-                  <div className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-                  <span className="text-slate-600 dark:text-slate-400 truncate">En Proceso</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#107c10] shrink-0" />
+                  <span className="text-[#404752] dark:text-[#c0c7d4] truncate">Custodia</span>
                 </div>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 ml-2">{enProceso}</span>
+                <span className="font-bold text-[#1a1c1c] dark:text-[#f1f0ef] tabular-nums">
+                  {metrics.byCategoria.asignacion}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 truncate">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="text-slate-600 dark:text-slate-400 truncate">Finalizadas</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#8764b8] shrink-0" />
+                  <span className="text-[#404752] dark:text-[#c0c7d4] truncate">Bitácora</span>
                 </div>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 ml-2">{resueltos}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 truncate">
-                  <div className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                  <span className="text-slate-600 dark:text-slate-400 truncate">Canceladas</span>
-                </div>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 ml-2">{metrics.cancelado || 0}</span>
+                <span className="font-bold text-[#1a1c1c] dark:text-[#f1f0ef] tabular-nums">
+                  {metrics.byCategoria.bitacora}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Gráfico 2: Distribución por Tipo de Servicio */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Tipo de Servicio
+        {/* Gráfico 2: Barras Horizontales por Flujo (8px rounded-full) */}
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">
+              Distribución por Flujo
             </span>
-            <span className="text-[11px] text-slate-400">distribución</span>
+            <span className="text-[10.5px] font-semibold text-[#0078d4]">
+              {metrics.trasvasesPieza} trasvases
+            </span>
           </div>
 
-          <div className="space-y-2 py-1">
-            {tiposServicio.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400">
-                Sin datos registrados
-              </div>
-            ) : (
-              tiposServicio.slice(0, 4).map((tipo) => {
-                const pct = Math.round((tipo.count / maxServicio) * 100);
-                return (
-                  <div key={tipo.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 dark:text-slate-400 truncate font-medium">
-                        {formatServicioName(tipo.name)}
-                      </span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 ml-2">
-                        {tipo.count}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+          <div className="space-y-2 flex-1 flex flex-col justify-around">
+            {metrics.byFlujo.map((flujo) => {
+              const pct = Math.round((flujo.count / maxFlujo) * 100);
+              return (
+                <div key={flujo.name} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#404752] dark:text-[#c0c7d4] font-medium truncate">
+                      {flujo.name}
+                    </span>
+                    <span className="font-bold text-[#1a1c1c] dark:text-[#f1f0ef] tabular-nums ml-2">
+                      {flujo.count}
+                    </span>
                   </div>
-                );
-              })
-            )}
+                  <div className="h-2 w-full bg-[#f4f3f2] dark:bg-[#2f3130] rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${Math.max(flujo.count > 0 ? 8 : 0, pct)}%`,
+                        backgroundColor: flujo.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Gráfico 3: Prioridad y Carga Técnica */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Prioridad & Técnicos
+        {/* Gráfico 3: Prioridad & Carga por Técnico */}
+        <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-3 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">
+              Prioridad & Carga Técnica
             </span>
-            <span className="text-[11px] text-slate-400">atención</span>
           </div>
 
-          <div className="space-y-2 py-1">
-            {/* Niveles de Prioridad */}
+          <div className="space-y-2.5 flex-1 flex flex-col justify-between">
             <div className="grid grid-cols-4 gap-1.5 text-center">
-              {['urgente', 'alta', 'media', 'baja'].map((prio) => {
-                const found = metrics.byPrioridad?.find((p) => p.name === prio);
-                const count = found?.count || 0;
+              {(['urgente', 'alta', 'media', 'baja'] as const).map((prio) => {
+                const count = metrics.byPrioridad.find((p) => p.name === prio)?.count || 0;
                 const colors = {
-                  urgente: 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900',
-                  alta: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900',
-                  media: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900',
-                  baja: 'text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+                  urgente:
+                    'text-[#ba1a1a] bg-[#fde7e9] border-[#f1aeb5] dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
+                  alta: 'text-[#d83b01] bg-[#fff4ce] border-[#f5d08a] dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+                  media:
+                    'text-[#0078d4] bg-[#eff6fc] border-[#c7e0f4] dark:bg-[#002e5a]/40 dark:text-[#a3c9ff] dark:border-[#004883]',
+                  baja: 'text-[#605e5c] bg-[#f4f3f2] border-[#edebe9] dark:bg-[#252726] dark:text-[#a19f9d] dark:border-[#2f3130]',
                 }[prio];
 
                 return (
-                  <div
-                    key={prio}
-                    className={`p-1.5 rounded-lg border flex flex-col items-center justify-center ${colors}`}
-                  >
-                    <span className="text-xs font-bold">{count}</span>
-                    <span className="text-[9px] uppercase tracking-wider font-medium truncate w-full">
-                      {prio}
-                    </span>
+                  <div key={prio} className={`p-1.5 rounded-[4px] border ${colors}`}>
+                    <div className="text-xs font-bold tabular-nums">{count}</div>
+                    <div className="text-[9px] uppercase font-semibold truncate">{prio}</div>
                   </div>
                 );
               })}
             </div>
 
-            {/* Técnicos con órdenes asignadas */}
-            <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+            <div className="pt-2 border-t border-[#edebe9] dark:border-[#2f3130]">
+              <span className="text-[10px] uppercase font-bold text-[#605e5c] tracking-wider block mb-1">
                 Carga por Técnico
               </span>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {metrics.byTecnico && metrics.byTecnico.length > 0 ? (
-                  metrics.byTecnico.map((tec) => (
+              <div className="flex flex-wrap gap-1.5">
+                {metrics.byTecnico.length > 0 ? (
+                  metrics.byTecnico.slice(0, 6).map((tec) => (
                     <div
                       key={tec.id}
-                      className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
+                      className="px-2 py-0.5 rounded-[4px] text-[11px] bg-[#f4f3f2] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] font-medium flex items-center gap-1.5 border border-[#edebe9] dark:border-[#2f3130]"
                     >
-                      <span className="truncate max-w-[90px]">{tec.name}</span>
-                      <span className="px-1 py-0.2 rounded bg-blue-600 text-white font-bold text-[9px]">
+                      <span className="truncate max-w-[95px]">{tec.name}</span>
+                      <span className="px-1 rounded-[3px] bg-[#0078d4] text-white font-bold text-[9.5px] tabular-nums">
                         {tec.count}
                       </span>
                     </div>
                   ))
                 ) : (
-                  <span className="text-xs text-slate-400 italic">Sin técnicos asignados</span>
+                  <span className="text-[11px] text-[#605e5c]">Sin técnicos asignados</span>
                 )}
               </div>
             </div>

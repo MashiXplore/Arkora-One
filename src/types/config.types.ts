@@ -1,5 +1,5 @@
 // src/types/config.types.ts
-// Tipos para configuración de firmas de órdenes e informes y datos institucionales
+// Tipos para configuración de firmas de órdenes, informes, actas de asignación y datos institucionales
 
 export interface FirmaConfig {
   id: string;
@@ -10,15 +10,21 @@ export interface FirmaConfig {
   leyenda?: string; // Ej: "Visto Bueno y Aprobación"
 }
 
+export interface InstitucionConfig {
+  nombre: string;
+  subtitulo: string;
+  departamento: string;
+  ciudad: string;
+  logoSistema?: string | null; // Logo del sistema Arkora TI
+  logoInformes?: string | null; // Logo institucional Diaconía para PDF/informes
+  usarLogoSistemaComoPrincipal?: boolean; // Check para activar como logo principal en sidebar, navbar y pestaña del navegador
+}
+
 export interface SystemConfig {
   firmasOrdenes: FirmaConfig[];
   firmasInformes: FirmaConfig[];
-  institucion: {
-    nombre: string;
-    subtitulo: string;
-    departamento: string;
-    ciudad: string;
-  };
+  firmasAsignaciones: FirmaConfig[];
+  institucion: InstitucionConfig;
 }
 
 export const DEFAULT_CONFIG: SystemConfig = {
@@ -68,10 +74,43 @@ export const DEFAULT_CONFIG: SystemConfig = {
       aclaracion: 'Firma de Autorización',
     },
   ],
+  firmasAsignaciones: [
+    {
+      id: 'asig-1',
+      cargo: 'Entrega Conforme (Soporte TI / Activos Fijos)',
+      nombre: '',
+      aclaracion: 'ENTREGA',
+      dependencia: 'Departamento de Tecnologías de Información',
+    },
+    {
+      id: 'asig-2',
+      cargo: 'Recepción Conforme (Funcionario Custodio)',
+      nombre: '',
+      aclaracion: 'RECIBE',
+      dependencia: 'Agencia / Área Operativa',
+    },
+    {
+      id: 'asig-3',
+      cargo: 'Visto Bueno (Jefatura TI / Activos Fijos)',
+      nombre: '',
+      aclaracion: 'AUTORIZA',
+      dependencia: 'Jefatura de TI y Activos Fijos',
+    },
+    {
+      id: 'asig-4',
+      cargo: 'Administración y Finanzas',
+      nombre: '',
+      aclaracion: 'CONFORME',
+      dependencia: 'Dirección Administrativa',
+    },
+  ],
   institucion: {
     nombre: 'Diaconía FRIF - IFD',
     subtitulo: 'Entidad Financiera de Desarrollo',
     departamento: 'Departamento de Tecnologías de Información y Comunicaciones',
     ciudad: 'Bolivia',
+    logoSistema: null,
+    logoInformes: null,
+    usarLogoSistemaComoPrincipal: true,
   },
 };

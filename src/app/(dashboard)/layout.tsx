@@ -1,6 +1,6 @@
 // src/app/(dashboard)/layout.tsx
 // Layout principal del Dashboard con Sidebar y Navbar integrados
-// Skill: nextjs-app-router-patterns, react-modernization
+// Skill: nextjs-app-router-patterns, react-modernization, enterprise-ui-design
 
 'use client';
 
@@ -17,7 +17,7 @@ export default function DashboardLayout({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="flex min-h-screen bg-[#faf9f8] dark:bg-[#141515] text-[#1a1c1c] dark:text-[#f1f0ef] transition-colors duration-200">
       {/* Sidebar Navigation */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -29,7 +29,7 @@ export default function DashboardLayout({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)} />
-        <main className="flex-1 p-3.5 sm:p-5 w-full max-w-[1600px] mx-auto">
+        <main className="flex-1 w-full max-w-[1600px] mx-auto p-3.5 sm:p-5">
           {children}
         </main>
       </div>

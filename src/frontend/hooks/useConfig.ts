@@ -20,6 +20,7 @@ export function useConfig() {
 
   useEffect(() => {
     loadCurrentConfig();
+    void configService.syncFromServer();
 
     const handleUpdate = () => {
       loadCurrentConfig();
@@ -49,6 +50,16 @@ export function useConfig() {
     return updateConfig(updated);
   };
 
+  const updateFirmasAsignaciones = (firmas: FirmaConfig[]) => {
+    const updated = { ...config, firmasAsignaciones: firmas };
+    return updateConfig(updated);
+  };
+
+  const updateInstitucion = (institucion: SystemConfig['institucion']) => {
+    const updated = { ...config, institucion };
+    return updateConfig(updated);
+  };
+
   const resetToDefault = () => {
     const resetVal = configService.resetConfig();
     setConfig(resetVal);
@@ -58,8 +69,10 @@ export function useConfig() {
     config,
     isLoaded,
     updateConfig,
+    updateInstitucion,
     updateFirmasOrdenes,
     updateFirmasInformes,
+    updateFirmasAsignaciones,
     resetToDefault,
   };
 }

@@ -5,6 +5,7 @@
 import type { User } from './user.types';
 import type { EquipoWithRelations } from './equipo.types';
 import type { FuncionarioWithRelations } from './funcionario.types';
+import type { BitacoraEventoWithRelations } from './bitacora.types';
 
 export type EstadoOrden = 'creado' | 'en_proceso' | 'finalizado' | 'entregado' | 'cancelado';
 export type TipoServicio = 'reparacion' | 'mantenimiento_preventivo' | 'mantenimiento_correctivo' | 'diagnostico' | 'instalacion';
@@ -151,5 +152,83 @@ export interface OrdenMetrics {
   sinInforme: number;
   byPrioridad: DistributionCount[];
   byTipoServicio: DistributionCount[];
+  byTecnico: { id: number; name: string; count: number }[];
+}
+
+export interface InformeMetrics {
+  total: number;
+  fallasGraves: number;
+  cambioPiezas: number;
+  bajas: number;
+  otros: number;
+  byTipo: DistributionCount[];
+}
+
+// ─── MODELO UNIFICADO DE OPERACIONES (SERVICIO + ASIGNACIÓN + BITÁCORA) ──────
+
+export type CategoriaOperacionOrden = 'servicio' | 'asignacion' | 'bitacora';
+
+export interface UnifiedOperacionEquipo {
+  id: number;
+  numero_etiqueta: string;
+  numero_serie: string | null;
+  imagen?: string | null;
+  estado_operativo?: string;
+  marca: { id: number; nombre: string };
+  modelo: { id: number; nombre: string };
+  tipo_equipo: { id: number; nombre: string };
+}
+
+export interface UnifiedOperacionItem {
+  id: string;
+  uid: string;
+  categoria: CategoriaOperacionOrden;
+  codigo: string;
+  fecha: string;
+  subtipo: string;
+  subtipoLabel: string;
+  estado: string;
+  prioridad?: Prioridad | null;
+  titulo: string;
+  detalle: string | null;
+  componente?: string | null;
+  observaciones?: string | null;
+  equipo: UnifiedOperacionEquipo;
+  equipoDestino?: UnifiedOperacionEquipo | null;
+  funcionario?: {
+    id?: number | null;
+    nombre: string;
+    cargo?: string | null;
+    departamento_area?: string | null;
+    agencia?: string | null;
+  } | null;
+  tecnico?: {
+    id: number;
+    name: string;
+  } | null;
+  ordenOriginal?: OrdenWithRelations | null;
+  equipoOriginal?: EquipoWithRelations | null;
+  bitacoraOriginal?: BitacoraEventoWithRelations | null;
+}
+
+export interface OrdenUnifiedMetrics {
+  totalOperaciones: number;
+  totalServicios: number;
+  serviciosAbiertos: number;
+  serviciosResueltos: number;
+  conInforme: number;
+  equiposAsignados: number;
+  equiposDisponibles: number;
+  totalBitacora: number;
+  prestamosActivos: number;
+  enLaboratorio: number;
+  trasvasesPieza: number;
+  byCategoria: {
+    servicio: number;
+    asignacion: number;
+    bitacora: number;
+  };
+  byFlujo: Array<{ name: string; count: number; color: string }>;
+  byPrioridad: DistributionCount[];
   byTecnico: { id: number; name: string; count: number }[];
 }

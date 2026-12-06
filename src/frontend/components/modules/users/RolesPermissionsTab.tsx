@@ -1,12 +1,12 @@
 // src/frontend/components/modules/users/RolesPermissionsTab.tsx
-// Componente para la gestión de matriz de permisos por Rol (RBAC)
+// Gestión de matriz de permisos por Rol (RBAC) - Fluent UI v9 / SharePoint Migration Enterprise
 // Skill: react-modernization
 
 'use client';
 
 import { usePermissions, useUpdatePermission, useSeedDemoUsers } from '@/frontend/hooks/usePermissions';
-import { Table, Badge, Button, showToast } from '@/frontend/components/ui';
-import { Shield, UserPlus, Check, X } from 'lucide-react';
+import { Table, showToast } from '@/frontend/components/ui';
+import { Shield, UserPlus, Check, X, ShieldAlert } from 'lucide-react';
 import type { RoleWithPermissions, ModulePermission } from '@/types/role.types';
 
 export function RolesPermissionsTab() {
@@ -35,7 +35,7 @@ export function RolesPermissionsTab() {
   const handleSeedDemoUsers = async () => {
     try {
       await seedDemoUsersMutation.mutateAsync();
-      showToast.success('Usuarios por defecto (Técnico, Supervisor, Solicitante) generados correctamente');
+      showToast.success('Usuarios por defecto generados correctamente');
     } catch {
       showToast.error('Error al generar usuarios por defecto');
     }
@@ -43,39 +43,49 @@ export function RolesPermissionsTab() {
 
   const columns = [
     {
-      header: 'Rol',
+      id: 'rol',
+      header: 'Rol de Sistema',
+      defaultWidth: 240,
       cell: (row: RoleWithPermissions) => (
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-blue-500" />
-            <span className="font-bold text-slate-900 dark:text-slate-100">{row.name}</span>
+            <div className="p-1 rounded-[4px] bg-[#f3effa] dark:bg-[#8764b8]/20 text-[#8764b8] border border-[#d8baff] dark:border-[#8764b8]/40">
+              <Shield className="w-3.5 h-3.5" />
+            </div>
+            <span className="font-semibold text-xs text-[#1a1c1c] dark:text-[#f1f0ef]">{row.name}</span>
           </div>
-          <span className="text-xs text-slate-500 mt-0.5">{row.description || 'Sin descripción'}</span>
+          <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d] mt-1 pl-6">
+            {row.description || 'Sin descripción asignada'}
+          </span>
         </div>
       ),
     },
     {
+      id: 'usuarios',
       header: 'Usuarios Asignados',
+      defaultWidth: 160,
       cell: (row: RoleWithPermissions) => (
-        <Badge variant={row._count?.users ? 'info' : 'neutral'}>
-          {row._count?.users ?? 0} usuarios
-        </Badge>
+        <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-semibold bg-[#eff6fc] dark:bg-[#002e5a]/40 text-[#0078d4] dark:text-[#a3c9ff] border border-[#c7e0f4] dark:border-[#004883]">
+          {row._count?.users ?? 0} identidades
+        </span>
       ),
     },
     {
+      id: 'permisos',
       header: 'Permisos por Módulo',
+      defaultWidth: 500,
       cell: (row: RoleWithPermissions) => (
-        <div className="flex flex-col gap-2 py-1">
+        <div className="flex flex-col gap-1.5 py-1">
           {row.rolePermissions.map((permission: ModulePermission) => (
             <div
               key={permission.id}
-              className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs"
+              className="flex items-center justify-between p-1.5 rounded-[4px] bg-[#faf9f8] dark:bg-[#252726] border border-[#edebe9] dark:border-[#2f3130] text-xs"
             >
-              <span className="font-medium text-slate-700 dark:text-slate-300 w-36 truncate">
+              <span className="font-medium text-xs text-[#1a1c1c] dark:text-[#f1f0ef] w-36 truncate">
                 {permission.module.name}
               </span>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 {/* Crear */}
                 <button
                   type="button"
@@ -87,12 +97,12 @@ export function RolesPermissionsTab() {
                       permission.canCreate
                     )
                   }
-                  className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-[4px] border flex items-center gap-1 transition-colors cursor-pointer ${
                     permission.canCreate
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 font-semibold'
-                      : 'bg-slate-200/60 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400'
+                      ? 'bg-[#dff6dd] dark:bg-[#107c10]/30 text-[#107c10] dark:text-[#a8e5a7] border-[#a8e5a7]'
+                      : 'bg-white dark:bg-[#1f2120] text-[#8a8886] border-[#edebe9] dark:border-[#2f3130] hover:bg-[#f4f3f2]'
                   }`}
-                  title="Crear registro"
+                  title="Permiso de creación"
                 >
                   {permission.canCreate ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                   <span>Crear</span>
@@ -109,12 +119,12 @@ export function RolesPermissionsTab() {
                       permission.canRead
                     )
                   }
-                  className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-[4px] border flex items-center gap-1 transition-colors cursor-pointer ${
                     permission.canRead
-                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 font-semibold'
-                      : 'bg-slate-200/60 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400'
+                      ? 'bg-[#eff6fc] dark:bg-[#002e5a]/40 text-[#0078d4] dark:text-[#a3c9ff] border-[#c7e0f4]'
+                      : 'bg-white dark:bg-[#1f2120] text-[#8a8886] border-[#edebe9] dark:border-[#2f3130] hover:bg-[#f4f3f2]'
                   }`}
-                  title="Ver datos"
+                  title="Permiso de visualización"
                 >
                   {permission.canRead ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                   <span>Ver</span>
@@ -131,12 +141,12 @@ export function RolesPermissionsTab() {
                       permission.canUpdate
                     )
                   }
-                  className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-[4px] border flex items-center gap-1 transition-colors cursor-pointer ${
                     permission.canUpdate
-                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300 font-semibold'
-                      : 'bg-slate-200/60 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400'
+                      ? 'bg-[#fff4ce] dark:bg-[#795e00]/30 text-[#795e00] dark:text-[#fce100] border-[#ecd27a]'
+                      : 'bg-white dark:bg-[#1f2120] text-[#8a8886] border-[#edebe9] dark:border-[#2f3130] hover:bg-[#f4f3f2]'
                   }`}
-                  title="Editar registros"
+                  title="Permiso de edición"
                 >
                   {permission.canUpdate ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                   <span>Editar</span>
@@ -153,12 +163,12 @@ export function RolesPermissionsTab() {
                       permission.canDelete
                     )
                   }
-                  className={`flex items-center gap-1 px-2 py-1 rounded-md transition-colors ${
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-[4px] border flex items-center gap-1 transition-colors cursor-pointer ${
                     permission.canDelete
-                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 font-semibold'
-                      : 'bg-slate-200/60 text-slate-500 dark:bg-slate-700/60 dark:text-slate-400'
+                      ? 'bg-[#fde7e9] dark:bg-[#d83b01]/30 text-[#d83b01] dark:text-[#ffaa8a] border-[#f3b2b8]'
+                      : 'bg-white dark:bg-[#1f2120] text-[#8a8886] border-[#edebe9] dark:border-[#2f3130] hover:bg-[#f4f3f2]'
                   }`}
-                  title="Eliminar registros"
+                  title="Permiso de revocación / borrado"
                 >
                   {permission.canDelete ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                   <span>Eliminar</span>
@@ -172,41 +182,37 @@ export function RolesPermissionsTab() {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Tarjeta de acción rápida para poblar usuarios de demostración */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 bg-gradient-to-r from-blue-900 to-indigo-950 text-white rounded-2xl shadow-lg border border-blue-800">
+    <div className="space-y-3">
+      {/* Fluent Enterprise Action Card */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 bg-white dark:bg-[#1f2120] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <div>
-          <h3 className="font-bold text-base flex items-center gap-2">
-            <UserPlus className="w-5 h-5 text-blue-400" />
-            Creación Automática de Usuarios por Defecto
-          </h3>
-          <p className="text-xs text-blue-200 mt-1">
-            Genera cuentas iniciales para los roles <strong>Técnico</strong> (<code>tecnico@diaconia.org.bo</code>), <strong>Supervisor</strong> (<code>supervisor@diaconia.org.bo</code>) y <strong>Solicitante</strong> (<code>solicitante@diaconia.org.bo</code>) con contraseña por defecto <code>Password123!</code>.
+          <h2 className="text-sm font-semibold text-[#1a1c1c] dark:text-[#f1f0ef] flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-[#0078d4]" />
+            Aprovisionamiento Automático de Cuentas por Defecto
+          </h2>
+          <p className="text-xs text-[#605e5c] dark:text-[#a19f9d] mt-0.5">
+            Genera identidades base para <strong>Técnico</strong>, <strong>Supervisor</strong> y <strong>Solicitante</strong> para pruebas de validación con credenciales predeterminadas.
           </p>
         </div>
-        <Button
-          variant="primary"
+        <button
           onClick={handleSeedDemoUsers}
-          isLoading={seedDemoUsersMutation.isPending}
-          className="bg-blue-600 hover:bg-blue-500 text-white shrink-0"
+          disabled={seedDemoUsersMutation.isPending}
+          className="h-8 px-3 rounded-[4px] bg-[#0078d4] hover:bg-[#005faa] disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
         >
-          Generar Usuarios por Defecto
-        </Button>
+          <UserPlus className="w-3.5 h-3.5" />
+          <span>{seedDemoUsersMutation.isPending ? 'Aprovisionando...' : 'Aprovisionar Usuarios Base'}</span>
+        </button>
       </div>
 
-      {/* Tabla de Matriz de Permisos */}
-      <div className="space-y-2">
-        <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">
-          Matriz de Permisos por Rol (RBAC)
-        </h3>
-        <p className="text-xs text-slate-500">
-          Haz clic en cada botón de permiso para activarlo o desactivarlo dinámicamente para cada rol en cada módulo.
-        </p>
+      {/* Tabla Fluent UI v9 de Matriz de Permisos */}
+      <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
         <Table
+          tableId="roles_permissions"
+          enableColumnResizing={true}
           columns={columns}
           data={roles ?? []}
           isLoading={isLoading}
-          emptyMessage="No hay roles configurados."
+          emptyMessage="No hay roles configurados en la matriz."
         />
       </div>
     </div>

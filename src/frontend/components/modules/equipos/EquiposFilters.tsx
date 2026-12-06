@@ -61,22 +61,24 @@ export function EquiposFilters({
   );
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+    <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-2 sm:p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-1.5 sm:gap-2 items-center">
         {/* Búsqueda */}
-        <div className="lg:col-span-1">
-          <Input
+        <div className="lg:col-span-1 relative">
+          <Search className="w-3.5 h-3.5 text-[#605e5c] dark:text-[#a19f9d] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
             id="filter-search-equipo"
-            placeholder="Buscar por código, serie, persona..."
+            type="text"
+            placeholder="Buscar por código, serie o custodio..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            leftIcon={<Search className="w-4 h-4 text-slate-400" />}
+            className="w-full h-8 pl-8 pr-2.5 text-xs rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] placeholder-[#8a8886] focus:outline-none focus:border-[#0078d4] focus:ring-1 focus:ring-[#0078d4] focus:bg-white dark:focus:bg-[#1f2120] transition-colors"
           />
         </div>
 
         {/* Marca */}
         <div>
-          <Select
+          <select
             id="filter-marca"
             value={marcaFilter}
             onChange={(e) => {
@@ -84,69 +86,79 @@ export function EquiposFilters({
               onTipoChange('');
               onModeloChange('');
             }}
-            options={[
-              { value: '', label: 'Todas las Marcas' },
-              ...marcas.map((m) => ({ value: String(m.id), label: m.nombre })),
-            ]}
-          />
+            className="w-full h-8 px-2 text-xs rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] focus:outline-none focus:border-[#0078d4] focus:ring-1 focus:ring-[#0078d4] focus:bg-white dark:focus:bg-[#1f2120] transition-colors cursor-pointer"
+          >
+            <option value="">Todas las Marcas</option>
+            {marcas.map((m) => (
+              <option key={m.id} value={String(m.id)}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Tipo de Equipo */}
         <div>
-          <Select
+          <select
             id="filter-tipo"
             value={tipoFilter}
             onChange={(e) => {
               onTipoChange(e.target.value);
               onModeloChange('');
             }}
-            options={[
-              { value: '', label: 'Todos los Tipos' },
-              ...tipos.map((t) => ({ value: String(t.id), label: t.nombre })),
-            ]}
-          />
+            className="w-full h-8 px-2 text-xs rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] focus:outline-none focus:border-[#0078d4] focus:ring-1 focus:ring-[#0078d4] focus:bg-white dark:focus:bg-[#1f2120] transition-colors cursor-pointer"
+          >
+            <option value="">Todos los Tipos</option>
+            {tipos.map((t) => (
+              <option key={t.id} value={String(t.id)}>
+                {t.nombre}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Modelo */}
         <div>
-          <Select
+          <select
             id="filter-modelo"
             value={modeloFilter}
             onChange={(e) => onModeloChange(e.target.value)}
-            options={[
-              { value: '', label: 'Todos los Modelos' },
-              ...modelos.map((mod) => ({ value: String(mod.id), label: mod.nombre })),
-            ]}
-          />
+            className="w-full h-8 px-2 text-xs rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] focus:outline-none focus:border-[#0078d4] focus:ring-1 focus:ring-[#0078d4] focus:bg-white dark:focus:bg-[#1f2120] transition-colors cursor-pointer"
+          >
+            <option value="">Todos los Modelos</option>
+            {modelos.map((mod) => (
+              <option key={mod.id} value={String(mod.id)}>
+                {mod.nombre}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Estado Operativo + Reset */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <div className="flex-1">
-            <Select
+            <select
               id="filter-estado-operativo"
               value={estadoFilter}
               onChange={(e) => onEstadoChange(e.target.value)}
-              options={[
-                { value: '', label: 'Todos los Estados' },
-                { value: 'operativo', label: 'Operativo' },
-                { value: 'en_mantenimiento', label: 'En Mantenimiento' },
-                { value: 'de_baja', label: 'De Baja' },
-                { value: 'en_desuso', label: 'En Desuso' },
-              ]}
-            />
+              className="w-full h-8 px-2 text-xs rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] focus:outline-none focus:border-[#0078d4] focus:ring-1 focus:ring-[#0078d4] focus:bg-white dark:focus:bg-[#1f2120] transition-colors cursor-pointer"
+            >
+              <option value="">Todos los Estados</option>
+              <option value="operativo">Operativo</option>
+              <option value="en_mantenimiento">En Mantenimiento</option>
+              <option value="de_baja">De Baja</option>
+              <option value="en_desuso">En Desuso</option>
+            </select>
           </div>
 
           {hasActiveFilters && (
-            <Button
-              variant="outline"
-              size="sm"
+            <button
               onClick={onReset}
               title="Restablecer filtros"
-              className="px-2"
+              className="h-8 px-2.5 rounded-[4px] border border-[#edebe9] dark:border-[#2f3130] bg-transparent text-[#605e5c] dark:text-[#a19f9d] hover:bg-[#f4f3f2] dark:hover:bg-[#2f3130] hover:text-[#1a1c1c] dark:hover:text-[#f1f0ef] transition-colors cursor-pointer shrink-0 flex items-center justify-center"
             >
-              <RotateCcw className="w-4 h-4" />
-            </Button>
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       </div>

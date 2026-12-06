@@ -1,96 +1,81 @@
 // src/frontend/components/modules/ordenes/OrdenDetailModal.tsx
-// Modal de detalle completo para una Orden de Servicio
-// Skill: react-modernization
+// Modal único de detalle completo para cualquier operación (Servicio Técnico, Asignación o Bitácora)
+// Skill: react-modernization, enterprise-ui-design
 
 'use client';
 
-import { Modal, Badge, Button } from '@/frontend/components/ui';
+import { Modal, Badge, Button, showToast } from '@/frontend/components/ui';
 import {
   Laptop,
   User,
-  Calendar,
-  Clock,
   Wrench,
   FileCheck2,
   FilePlus,
-  Shield,
   MapPin,
-  Mail,
-  Phone,
   Printer,
   CheckCircle2,
+  ArrowRight,
+  ArrowRightLeft,
+  History,
+  BookOpen,
+  Cpu,
+  Edit2,
+  RotateCcw,
 } from 'lucide-react';
 import { useUpdateOrden } from '@/frontend/hooks/useOrdenes';
-import { showToast } from '@/frontend/components/ui';
-import type { OrdenWithRelations, EstadoOrden, Prioridad, TipoServicio } from '@/types/orden.types';
+import { useUpdateBitacora } from '@/frontend/hooks/useBitacora';
+import type {
+  OrdenWithRelations,
+  UnifiedOperacionItem,
+} from '@/types/orden.types';
+import type { EquipoWithRelations } from '@/types/equipo.types';
 
 export interface OrdenDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
-  orden: OrdenWithRelations | null;
+  item: UnifiedOperacionItem | null;
+  onEdit: (item: UnifiedOperacionItem) => void;
   onCreateInforme: (orden: OrdenWithRelations) => void;
   onViewInforme: (informeId: number) => void;
-  onPrint?: (orden: OrdenWithRelations) => void;
+  onPrintOrden: (orden: OrdenWithRelations) => void;
+  onPrintActa: (equipo: EquipoWithRelations) => void;
+  onViewCustodiaHistory: (equipo: EquipoWithRelations) => void;
+}
+
+function parseOrdenSpecs(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    if (typeof raw === 'string') {
+      return JSON.parse(raw) as Record<string, unknown>;
+    }
+    return raw as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 
 export function OrdenDetailModal({
   isOpen,
   onClose,
-  orden,
+  item,
+  onEdit,
   onCreateInforme,
   onViewInforme,
-  onPrint,
+  onPrintOrden,
+  onPrintActa,
+  onViewCustodiaHistory,
 }: OrdenDetailModalProps) {
-  const updateMutation = useUpdateOrden();
+  const updateOrdenMutation = useUpdateOrden();
+  const updateBitacoraMutation = useUpdateBitacora();
 
-  if (!orden) return null;
+  if (!isOpen || !item) return null;
 
-  const getEstadoBadge = (estado: EstadoOrden) => {
-    switch (estado) {
-      case 'creado':
-        return <Badge variant="info">Creado</Badge>;
-      case 'en_proceso':
-        return <Badge variant="warning">En Proceso</Badge>;
-      case 'finalizado':
-        return <Badge variant="success">Finalizado</Badge>;
-      case 'entregado':
-        return <Badge variant="success">Entregado</Badge>;
-      case 'cancelado':
-        return <Badge variant="danger">Cancelado</Badge>;
-      default:
-        return <Badge variant="neutral">{estado}</Badge>;
-    }
-  };
+  const orden = item.ordenOriginal ?? null;
+  const equipoOrig = item.equipoOriginal ?? null;
+  const bitacora = item.bitacoraOriginal ?? null;
+  const parsedSpecs = orden ? parseOrdenSpecs(orden.especificaciones) : null;
 
-  const getPrioridadBadge = (prio: Prioridad) => {
-    switch (prio) {
-      case 'urgente':
-        return <Badge variant="danger">Urgente</Badge>;
-      case 'alta':
-        return <Badge variant="warning">Alta</Badge>;
-      case 'media':
-        return <Badge variant="info">Media</Badge>;
-      case 'baja':
-        return <Badge variant="neutral">Baja</Badge>;
-    }
-  };
-
-  const formatServicio = (tipo: TipoServicio) => {
-    switch (tipo) {
-      case 'mantenimiento_preventivo':
-        return 'Mantenimiento Preventivo';
-      case 'mantenimiento_correctivo':
-        return 'Mantenimiento Correctivo';
-      case 'reparacion':
-        return 'Reparación / Corrección de Falla';
-      case 'diagnostico':
-        return 'Diagnóstico Técnico';
-      case 'instalacion':
-        return 'Instalación y Configuración';
-    }
-  };
-
-  const formatDate = (dateVal: string | Date | null) => {
+  const formatDate = (dateVal: string | Date | null | undefined) => {
     if (!dateVal) return 'No especificada';
     return new Date(dateVal).toLocaleDateString('es-BO', {
       day: '2-digit',
@@ -99,247 +84,344 @@ export function OrdenDetailModal({
     });
   };
 
+  const getEstadoBadge = (estado: string) => {
+    switch (estado) {
+      case 'creado':
+      case 'activo':
+      case 'devuelto':
+        return <Badge variant="info">{estado.replace('_', ' ')}</Badge>;
+      case 'en_proceso':
+      case 'en_laboratorio':
+        return <Badge variant="warning">{estado.replace('_', ' ')}</Badge>;
+      case 'finalizado':
+      case 'entregado':
+      case 'asignado':
+        return <Badge variant="success">{estado.replace('_', ' ')}</Badge>;
+      case 'cancelado':
+      case 'prestado':
+        return <Badge variant="danger">{estado.replace('_', ' ')}</Badge>;
+      default:
+        return <Badge variant="neutral">{estado}</Badge>;
+    }
+  };
+
+  const categoriaLabel =
+    item.categoria === 'servicio'
+      ? 'Servicio Técnico'
+      : item.categoria === 'asignacion'
+        ? 'Asignación y Custodia'
+        : 'Bitácora Interna';
+
+  const isOrdenClosed =
+    orden &&
+    (orden.estado === 'finalizado' || orden.estado === 'entregado' || orden.estado === 'cancelado');
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Orden de Servicio: ${orden.numero_orden}`}
+      title={`${categoriaLabel}: ${item.codigo}`}
       size="lg"
     >
-      <div className="space-y-4 text-xs">
-        {/* Cabecera de Estado y Prioridad */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-500">Estado:</span>
-            {getEstadoBadge(orden.estado)}
-            <span className="font-semibold text-slate-500 ml-2">Prioridad:</span>
-            {getPrioridadBadge(orden.prioridad)}
+      <div className="space-y-3 text-xs">
+        {/* Cabecera de estado y flujo */}
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#faf9f8] dark:bg-[#252726] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#605e5c] dark:text-[#a19f9d]">Estado:</span>
+            {getEstadoBadge(item.estado)}
+            {item.prioridad && (
+              <>
+                <span className="font-semibold text-[#605e5c] dark:text-[#a19f9d] ml-1">
+                  Prioridad:
+                </span>
+                <Badge
+                  variant={
+                    item.prioridad === 'urgente'
+                      ? 'danger'
+                      : item.prioridad === 'alta'
+                        ? 'warning'
+                        : item.prioridad === 'media'
+                          ? 'info'
+                          : 'neutral'
+                  }
+                >
+                  {item.prioridad}
+                </Badge>
+              </>
+            )}
           </div>
-          <div className="text-slate-600 dark:text-slate-300 font-medium">
-            <span className="text-slate-400">Servicio:</span> {formatServicio(orden.tipo_servicio)}
+          <div className="text-[#404752] dark:text-[#c0c7d4] font-medium">
+            <span className="text-[#605e5c] dark:text-[#a19f9d]">Flujo:</span> {item.subtipoLabel} ·{' '}
+            {formatDate(item.fecha)}
           </div>
         </div>
 
-        {/* Sección: Datos del Equipo y del Solicitante */}
+        {/* Equipo y Persona */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {/* Card Equipo */}
-          <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100 pb-1.5 border-b border-slate-100 dark:border-slate-800">
-              <Laptop className="w-4 h-4 text-blue-500" />
-              <span>Equipo Informático</span>
+          <div className="p-3 bg-white dark:bg-[#1f2120] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130] space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-[#1a1c1c] dark:text-[#f1f0ef] pb-1.5 border-b border-[#edebe9] dark:border-[#2f3130]">
+              <Laptop className="w-4 h-4 text-[#0078d4]" />
+              <span>{item.equipoDestino ? 'Equipo Origen y Destino' : 'Equipo Informático'}</span>
             </div>
-            <div className="space-y-1.5 text-slate-600 dark:text-slate-300">
-              <div>
-                <span className="text-slate-400 block font-medium text-[11px]">Etiqueta / Código Activo:</span>
-                <span className="font-mono font-bold text-sm text-blue-600 dark:text-blue-400">
-                  {orden.equipo.numero_etiqueta}
-                </span>
+            <div className="space-y-1 text-[#404752] dark:text-[#c0c7d4]">
+              <div className="font-mono font-bold text-sm text-[#0078d4] dark:text-[#a3c9ff]">
+                {item.equipo.numero_etiqueta}
               </div>
               <div>
-                <span className="text-slate-400 block font-medium text-[11px]">Tipo y Modelo:</span>
-                <span>
-                  {orden.equipo.tipo_equipo?.nombre} · {orden.equipo.marca?.nombre} {orden.equipo.modelo?.nombre}
-                </span>
+                {item.equipo.tipo_equipo.nombre} · {item.equipo.marca.nombre}{' '}
+                {item.equipo.modelo.nombre}
               </div>
-              {orden.equipo.numero_serie && (
-                <div>
-                  <span className="text-slate-400 block font-medium text-[11px]">Número de Serie:</span>
-                  <span className="font-mono">{orden.equipo.numero_serie}</span>
+              {item.equipo.numero_serie && (
+                <div className="font-mono text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+                  S/N: {item.equipo.numero_serie}
+                </div>
+              )}
+
+              {item.equipoDestino && (
+                <div className="pt-2 mt-2 border-t border-[#edebe9] dark:border-[#2f3130] space-y-0.5">
+                  <div className="flex items-center gap-1 text-[11px] font-bold text-[#107c10] dark:text-emerald-400">
+                    <ArrowRight className="w-3 h-3" />
+                    <span>Destino: {item.equipoDestino.numero_etiqueta}</span>
+                  </div>
+                  <div className="text-[11px]">
+                    {item.equipoDestino.marca.nombre} {item.equipoDestino.modelo.nombre}
+                  </div>
+                </div>
+              )}
+
+              {item.componente && (
+                <div className="pt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#d83b01] dark:text-amber-300">
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>Pieza: {item.componente}</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Card Funcionario */}
-          <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100 pb-1.5 border-b border-slate-100 dark:border-slate-800">
-              <User className="w-4 h-4 text-indigo-500" />
-              <span>Funcionario Solicitante</span>
-            </div>
-            <div className="space-y-1.5 text-slate-600 dark:text-slate-300">
-              <div>
-                <span className="text-slate-400 block font-medium text-[11px]">Nombre Completo:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">
-                  {orden.funcionario.nombre}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block font-medium text-[11px]">Cargo y Departamento:</span>
-                <span>
-                  {orden.funcionario.cargo?.nombre || 'Funcionario'} · {orden.funcionario.departamento_area || 'Área'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block font-medium text-[11px]">Ubicación Institucional:</span>
-                <span className="flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-slate-400" />
-                  {orden.funcionario.agencia?.nombre || 'Agencia'}
-                  {orden.funcionario.agencia?.sucursal && ` (${orden.funcionario.agencia.sucursal.nombre})`}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Sección: Atención Técnica */}
-        <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-          <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
-              <Wrench className="w-4 h-4 text-amber-500" />
-              <span>Atención Técnica y Diagnóstico</span>
-            </div>
-            <div className="text-slate-500">
-              Entrega Estimada: <span className="font-medium text-slate-800 dark:text-slate-200">{formatDate(orden.fecha_estimada_entrega)}</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
-            <div>
-              <span className="text-slate-400 block font-medium text-[11px]">Recepcionado por:</span>
-              <span>{orden.recepcionista?.name} ({orden.recepcionista?.email})</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-medium text-[11px]">Técnico Asignado:</span>
-              <span className="font-semibold text-slate-800 dark:text-slate-100">
-                {orden.tecnico ? orden.tecnico.name : 'Sin asignar'}
+          <div className="p-3 bg-white dark:bg-[#1f2120] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130] space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-[#1a1c1c] dark:text-[#f1f0ef] pb-1.5 border-b border-[#edebe9] dark:border-[#2f3130]">
+              <User className="w-4 h-4 text-[#0078d4]" />
+              <span>
+                {item.categoria === 'asignacion' ? 'Custodio / Receptor' : 'Responsables'}
               </span>
             </div>
-          </div>
+            <div className="space-y-1.5 text-[#404752] dark:text-[#c0c7d4]">
+              {item.funcionario ? (
+                <>
+                  <div className="font-bold text-[#1a1c1c] dark:text-[#f1f0ef]">
+                    {item.funcionario.nombre}
+                  </div>
+                  {(item.funcionario.cargo || item.funcionario.departamento_area) && (
+                    <div>
+                      {[item.funcionario.cargo, item.funcionario.departamento_area]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
+                  {item.funcionario.agencia && (
+                    <div className="flex items-center gap-1 text-[11px] text-[#605e5c] dark:text-[#a19f9d]">
+                      <MapPin className="w-3 h-3" />
+                      <span>{item.funcionario.agencia}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-[#605e5c] dark:text-[#a19f9d]">Movimiento interno TI</div>
+              )}
 
-          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <span className="text-slate-400 block font-medium text-[11px] mb-1">
-              Diagnóstico Inicial Reportado:
-            </span>
-            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200 leading-relaxed font-sans">
-              {orden.diagnostico_inicial || 'Sin diagnóstico inicial registrado.'}
+              {item.tecnico && (
+                <div className="pt-1.5 border-t border-[#edebe9] dark:border-[#2f3130] text-[11px]">
+                  <span className="text-[#605e5c] dark:text-[#a19f9d]">Técnico: </span>
+                  <strong className="text-[#1a1c1c] dark:text-[#f1f0ef]">{item.tecnico.name}</strong>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Sección: Informe Técnico Asociado */}
-        <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          {(() => {
-            const isClosed =
-              orden.estado === 'finalizado' ||
-              orden.estado === 'entregado' ||
-              orden.estado === 'cancelado';
+        {/* Detalle / Diagnóstico / Observaciones */}
+        <div className="p-3 bg-white dark:bg-[#1f2120] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130] space-y-2">
+          <div className="flex items-center gap-2 font-semibold text-[#1a1c1c] dark:text-[#f1f0ef] pb-1.5 border-b border-[#edebe9] dark:border-[#2f3130]">
+            {item.categoria === 'servicio' ? (
+              <Wrench className="w-4 h-4 text-[#d83b01]" />
+            ) : item.categoria === 'asignacion' ? (
+              <ArrowRightLeft className="w-4 h-4 text-[#107c10]" />
+            ) : (
+              <BookOpen className="w-4 h-4 text-[#8764b8]" />
+            )}
+            <span>
+              {item.categoria === 'servicio'
+                ? 'Diagnóstico y Atención'
+                : item.categoria === 'asignacion'
+                  ? 'Motivo y Observaciones de Custodia'
+                  : item.titulo}
+            </span>
+          </div>
 
-            return (
-              <>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
-                    <FileCheck2 className="w-4 h-4 text-emerald-500" />
-                    <span>Informe Técnico Asociado</span>
-                  </div>
-                  {orden.informe ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        onClose();
-                        onViewInforme(orden.informe!.id);
-                      }}
-                    >
-                      Ver Informe Técnico
-                    </Button>
-                  ) : isClosed ? (
-                    <span
-                      className="px-2.5 py-1 text-[11px] rounded-md bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500 font-medium border border-slate-200 dark:border-slate-700"
-                      title="No se pueden emitir informes sobre órdenes cerradas"
-                    >
-                      Orden Cerrada (No convertible)
-                    </span>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      leftIcon={<FilePlus className="w-3.5 h-3.5" />}
-                      onClick={() => {
-                        onClose();
-                        onCreateInforme(orden);
-                      }}
-                    >
-                      Convertir en Informe Técnico
-                    </Button>
-                  )}
-                </div>
+          <div className="p-2.5 rounded-[4px] bg-[#faf9f8] dark:bg-[#252726] text-[#1a1c1c] dark:text-[#f1f0ef] leading-relaxed">
+            {item.detalle || 'Sin descripción adicional.'}
+          </div>
 
-                {orden.informe ? (
-                  <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-slate-600 dark:text-slate-300">
-                    <div className="font-semibold text-slate-800 dark:text-slate-100">
-                      {orden.informe.titulo}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Tipo: {orden.informe.tipo_informe} · Fecha: {formatDate(orden.informe.fecha)}
-                    </div>
-                    {orden.informe.solucion_aplicada && (
-                      <div className="text-slate-700 dark:text-slate-200 mt-1 line-clamp-2">
-                        <span className="font-medium text-slate-400">Solución: </span>
-                        {orden.informe.solucion_aplicada}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-slate-400 italic">
-                    {isClosed
-                      ? 'Esta orden fue cerrada sin generar informe técnico previo.'
-                      : 'Esta orden puede ser convertida en informe técnico si requiere cambio de piezas o diagnóstico grave.'}
-                  </p>
-                )}
-              </>
-            );
-          })()}
+          {item.observaciones && (
+            <div className="text-[11px] text-[#404752] dark:text-[#c0c7d4]">
+              <span className="font-semibold text-[#605e5c] dark:text-[#a19f9d]">
+                Observaciones:{' '}
+              </span>
+              {item.observaciones}
+            </div>
+          )}
+
+          {Boolean(parsedSpecs?.solucion_aplicada) && (
+            <div className="p-2.5 rounded-[4px] bg-[#dff6dd]/60 dark:bg-emerald-950/30 border border-[#a8e0a4] dark:border-emerald-800 text-[#1a1c1c] dark:text-[#f1f0ef]">
+              <span className="block text-[10.5px] font-bold text-[#107c10] dark:text-emerald-400 mb-0.5">
+                Solución Aplicada
+              </span>
+              {String(parsedSpecs?.solucion_aplicada)}
+            </div>
+          )}
         </div>
 
-        {/* Barra Inferior de Acciones */}
-        <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            {/* Botón Imprimir Ficha */}
-            {onPrint && (
+        {/* Sección Informe Técnico (solo Órdenes de Servicio) */}
+        {orden && (
+          <div className="p-3 bg-white dark:bg-[#1f2120] rounded-[6px] border border-[#edebe9] dark:border-[#2f3130] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">
+              <FileCheck2 className="w-4 h-4 text-[#107c10]" />
+              <span>Informe Técnico Asociado</span>
+            </div>
+            {orden.informe ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  onViewInforme(orden.informe!.id);
+                }}
+              >
+                Ver Informe Técnico
+              </Button>
+            ) : isOrdenClosed ? (
+              <span className="text-[11px] text-[#605e5c]">Orden cerrada</span>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<FilePlus className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  onClose();
+                  onCreateInforme(orden);
+                }}
+              >
+                Convertir en Informe
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* Barra inferior de acciones contextuales */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#edebe9] dark:border-[#2f3130]">
+          <div className="flex flex-wrap items-center gap-2">
+            {orden && (
               <Button
                 variant="outline"
                 size="sm"
                 leftIcon={<Printer className="w-3.5 h-3.5" />}
-                onClick={() => onPrint(orden)}
+                onClick={() => onPrintOrden(orden)}
               >
                 Imprimir Ficha
               </Button>
             )}
 
-            {/* Botón Cerrar Orden Rápido si está abierta */}
-            {orden.estado !== 'finalizado' &&
-              orden.estado !== 'entregado' &&
-              orden.estado !== 'cancelado' && (
+            {equipoOrig && (
+              <>
                 <Button
                   variant="outline"
                   size="sm"
-                  leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                  isLoading={updateMutation.isPending}
-                  className="text-emerald-600 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950/40 font-semibold"
+                  leftIcon={<Printer className="w-3.5 h-3.5" />}
+                  onClick={() => onPrintActa(equipoOrig)}
+                >
+                  Imprimir Acta
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<History className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    onClose();
+                    onViewCustodiaHistory(equipoOrig);
+                  }}
+                >
+                  Historial Custodia
+                </Button>
+              </>
+            )}
+
+            {orden && !isOrdenClosed && (
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<CheckCircle2 className="w-3.5 h-3.5 text-[#107c10]" />}
+                isLoading={updateOrdenMutation.isPending}
+                onClick={async () => {
+                  const res = await updateOrdenMutation.mutateAsync({
+                    id: orden.id,
+                    data: { estado: 'finalizado' },
+                  });
+                  if (res.success) {
+                    showToast.success(`Orden ${orden.numero_orden} cerrada`);
+                    onClose();
+                  } else {
+                    showToast.error(res.error?.message ?? 'Error al cerrar');
+                  }
+                }}
+              >
+                Cerrar Orden
+              </Button>
+            )}
+
+            {bitacora &&
+              (bitacora.estado === 'prestado' ||
+                bitacora.estado === 'en_laboratorio' ||
+                bitacora.estado === 'activo') && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={
+                    bitacora.estado === 'prestado' ? (
+                      <RotateCcw className="w-3.5 h-3.5 text-[#107c10]" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#107c10]" />
+                    )
+                  }
+                  isLoading={updateBitacoraMutation.isPending}
                   onClick={async () => {
-                    try {
-                      const res = await updateMutation.mutateAsync({
-                        id: orden.id,
-                        data: { estado: 'finalizado' },
-                      });
-                      if (res.success) {
-                        showToast.success(`Orden ${orden.numero_orden} cerrada correctamente`);
-                        onClose();
-                      } else {
-                        showToast.error(res.error?.message ?? 'Error al cerrar orden');
-                      }
-                    } catch {
-                      showToast.error('Error al procesar el cierre');
+                    const isPrestamo = bitacora.estado === 'prestado';
+                    const res = await updateBitacoraMutation.mutateAsync({
+                      id: bitacora.id,
+                      data: isPrestamo ? { marcar_devuelto: true } : { marcar_finalizado: true },
+                    });
+                    if (res.success) {
+                      showToast.success(isPrestamo ? 'Préstamo devuelto' : 'Movimiento finalizado');
+                      onClose();
+                    } else {
+                      showToast.error(res.error?.message ?? 'Error al actualizar');
                     }
                   }}
                 >
-                  Cerrar Orden
+                  {bitacora.estado === 'prestado' ? 'Marcar Devuelto' : 'Finalizar'}
                 </Button>
               )}
           </div>
 
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Cerrar Ventana
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+            onClick={() => {
+              onClose();
+              onEdit(item);
+            }}
+          >
+            {item.categoria === 'asignacion' ? 'Mover Custodia' : 'Editar'}
           </Button>
         </div>
       </div>

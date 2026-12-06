@@ -14,6 +14,7 @@ const safeUserSelect = {
   name: true,
   username: true,
   email: true,
+  avatar: true,
   roleId: true,
   isActive: true,
   createdAt: true,
@@ -55,6 +56,19 @@ export const userRepository = {
   /** Obtiene un usuario por email (incluye hash para login) */
   async findByEmailWithHash(email: string) {
     return prisma.user.findUnique({ where: { email } });
+  },
+
+  /** Obtiene un usuario por email o username (incluye hash y rol para login móvil/web) */
+  async findByIdentifierWithHash(identifier: string) {
+    const clean = identifier.trim();
+    return prisma.user.findFirst({
+      where: {
+        OR: [{ email: clean }, { username: clean }],
+      },
+      include: {
+        role: { select: { id: true, name: true, description: true } },
+      },
+    });
   },
 
   /** Crea un nuevo usuario */

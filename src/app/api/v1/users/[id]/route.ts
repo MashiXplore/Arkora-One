@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { userService } from '@/backend/services/user.service';
 import { updateUserSchema } from '@/backend/validators/user.validator';
 
@@ -13,12 +14,8 @@ export async function GET(
 ) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'read');
+    if (denied) return denied;
 
     const { id } = await params;
     const user = await userService.getUserById(Number(id));
@@ -42,12 +39,8 @@ export async function PUT(
 ) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'update');
+    if (denied) return denied;
 
     const { id } = await params;
     const body = await request.json();
@@ -86,12 +79,8 @@ export async function DELETE(
 ) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'delete');
+    if (denied) return denied;
 
     const { id } = await params;
     await userService.deleteUser(Number(id));
@@ -103,7 +92,7 @@ export async function DELETE(
   } catch (error) {
     console.error('[DELETE /api/v1/users/[id]]', error);
     return NextResponse.json(
-      { success: false, error: { code: 'SERVER_ERROR', message: 'Error al eliminar el usuario' } },
+      { success: false, error: { code: 'SERVER_ERROR', message: 'Error al eliminar usuario' } },
       { status: 500 }
     );
   }

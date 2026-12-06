@@ -11,9 +11,13 @@ import type {
   InformeWithRelations,
   CreateInformePayload,
   UpdateInformePayload,
+  InformeMetrics,
   EstadoOrden,
   TipoServicio,
   Prioridad,
+  CategoriaOperacionOrden,
+  UnifiedOperacionItem,
+  OrdenUnifiedMetrics,
 } from '@/types/orden.types';
 
 const BASE_ORDENES = '/api/v1/ordenes';
@@ -83,6 +87,37 @@ export const ordenService = {
     return res.json();
   },
 
+  // ─── VISTA UNIFICADA (SERVICIO + ASIGNACIÓN + BITÁCORA) ──────────────────────
+
+  async getUnified(
+    params: {
+      page?: number;
+      pageSize?: number;
+      search?: string;
+      categoria?: CategoriaOperacionOrden;
+      subtipo?: string;
+      estado?: string;
+      prioridad?: Prioridad;
+    } = {}
+  ): Promise<ApiListResponse<UnifiedOperacionItem>> {
+    const query = new URLSearchParams({
+      page: String(params.page ?? 1),
+      pageSize: String(params.pageSize ?? 10),
+      ...(params.search ? { search: params.search } : {}),
+      ...(params.categoria ? { categoria: params.categoria } : {}),
+      ...(params.subtipo ? { subtipo: params.subtipo } : {}),
+      ...(params.estado ? { estado: params.estado } : {}),
+      ...(params.prioridad ? { prioridad: params.prioridad } : {}),
+    });
+    const res = await fetch(`${BASE_ORDENES}/unified?${query}`);
+    return res.json();
+  },
+
+  async getUnifiedMetrics(): Promise<ApiResponse<OrdenUnifiedMetrics>> {
+    const res = await fetch(`${BASE_ORDENES}/unified/metrics`);
+    return res.json();
+  },
+
   // ─── INFORMES ────────────────────────────────────────────────────────────────
 
   async getInformes(
@@ -132,6 +167,11 @@ export const ordenService = {
 
   async deleteInforme(id: number): Promise<ApiResponse<null>> {
     const res = await fetch(`${BASE_INFORMES}/${id}`, { method: 'DELETE' });
+    return res.json();
+  },
+
+  async getInformeMetrics(): Promise<ApiResponse<InformeMetrics>> {
+    const res = await fetch(`${BASE_INFORMES}/metrics`);
     return res.json();
   },
 };

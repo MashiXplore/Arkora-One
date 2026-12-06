@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Arkora Móvil",
+    "slug": "arkora-movil",
+    "version": "1.0.1",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "bo.diaconia.arkora"
+    },
+    "android": {
+      "package": "bo.diaconia.arkora",
+      "versionCode": 2,
+      "permissions": [
+        "CAMERA",
+        "INTERNET"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0078D4",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite escanear códigos QR y etiquetas de activos institucionales."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Permite tomar fotografías de equipos informáticos para inventario."
+        }
+      ]
+    ]
+  }
+}

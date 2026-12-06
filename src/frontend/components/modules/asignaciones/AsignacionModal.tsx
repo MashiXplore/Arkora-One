@@ -1,43 +1,63 @@
 // src/frontend/components/modules/asignaciones/AsignacionModal.tsx
-// Modal para Asignar, Reasignar o Devolver equipos a Almacén con layout exacto de 3 columnas:
-// Col 1 (Izquierda): Datos Básicos del Equipo (Foto, código, serie, custodio previo)
-// Col 2 (Medio): Introducir Datos (Select equipo, select nuevo custodio, fecha, motivo, observaciones)
-// Col 3 (Derecha): Datos Básicos de la Persona Asignada (Avatar, cargo, sucursal, agencia, contacto)
-// Skill: react-modernization
+// Modal para Asignar, Reasignar o Devolver equipos a Almacén con layout de 3 columnas sin scroll
+// Cumple con la Regla 12 y Regla 13 de AGENTS.md (Skill: compact-operational-modals)
+// Skill: react-modernization, compact-operational-modals
 
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { asignacionEquipoSchema, type AsignacionEquipoInput } from '@/backend/validators/equipo.validator';
 import { Modal, Select, Input, Button, showToast } from '@/frontend/components/ui';
 import { useEquipos, useUpdateEquipo } from '@/frontend/hooks/useEquipos';
 import { useFuncionarios } from '@/frontend/hooks/useFuncionarios';
+import { AsignacionPrintModal } from './AsignacionPrintModal';
 import {
   Laptop,
   User,
   Building2,
-  Calendar,
-  FileText,
   ArrowRightLeft,
   Warehouse,
-  CheckCircle2,
   UserPlus,
   UserCheck,
-  Phone,
   Mail,
-  ShieldCheck,
-  Tag,
   Monitor,
   Printer,
   Smartphone,
   HardDrive,
-  Cpu,
-  Layers,
-  MapPin,
   Briefcase,
+  Camera,
+  Cpu,
+  Plus,
+  Check,
+  X,
+  Eye,
+  Send,
+  Calendar,
+  FileCheck2,
+  ClipboardCheck,
 } from 'lucide-react';
 import type { EquipoWithRelations } from '@/types/equipo.types';
 import type { FuncionarioWithRelations } from '@/types/funcionario.types';
 import type { AsignacionMovimiento } from './AsignacionHistoryModal';
+
+const CUSTOM_MOTIVOS_STORAGE_KEY = 'arkora_custom_motivos_asignacion';
+
+const BASE_MOTIVOS: string[] = [
+  'Dotación de nuevo funcionario',
+  'Asignación operativa institucional',
+  'Reasignación por cambio de agencia',
+  'Sustitución temporal por soporte',
+  'Asignación inicial (Equipo nuevo)',
+  'Devolución por cese de funciones',
+];
+
+const AREAS_RETORNO_OPTIONS = [
+  { value: 'soporte_ti', label: 'Soporte Técnico / TI' },
+  { value: 'activos_fijos', label: 'Activos Fijos / Almacén Central' },
+  { value: 'bodega_mantenimiento', label: 'Bodega de Mantenimiento' },
+];
 
 export interface AsignacionModalProps {
   isOpen: boolean;
@@ -50,101 +70,284 @@ export function AsignacionModal({
   onClose,
   defaultEquipo,
 }: AsignacionModalProps) {
-  const [selectedEquipoId, setSelectedEquipoId] = useState<string>('');
-  const [tipoAccion, setTipoAccion] = useState<'asignar' | 'devolver'>('asignar');
-  const [funcionarioId, setFuncionarioId] = useState<string>('');
-  const [fecha, setFecha] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [motivo, setMotivo] = useState<string>('Dotación de nuevo funcionario');
-  const [observaciones, setObservaciones] = useState<string>('');
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [equipoParaImprimir, setEquipoParaImprimir] = useState<EquipoWithRelations | null>(null);
+
+  // Estado para motivos personalizados (+ botón)
+  const [customMotivos, setCustomMotivos] = useState<string[]>([]);
+  const [isAddingMotivo, setIsAddingMotivo] = useState<boolean>(false);
+  const [nuevoMotivoInput, setNuevoMotivoInput] = useState<string>('');
+
+  // Estado para lista dinámica de observaciones
+  const [observacionInput, setObservacionInput] = useState<string>('');
+  const [observacionesList, setObservacionesList] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(CUSTOM_MOTIVOS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setCustomMotivos(
+              parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            );
+          }
+        }
+      } catch {
+        // Ignorar errores de localStorage
+      }
+    }
+  }, []);
 
   const { data: equiposData } = useEquipos({ pageSize: 250 });
   const { data: funcionariosData } = useFuncionarios({ pageSize: 250 });
   const updateMutation = useUpdateEquipo();
 
-  const equipos =
-    equiposData && 'data' in equiposData && Array.isArray(equiposData.data)
-      ? (equiposData.data as EquipoWithRelations[])
-      : [];
+  const equipos = useMemo(
+    () =>
+      equiposData && 'data' in equiposData && Array.isArray(equiposData.data)
+        ? (equiposData.data as EquipoWithRelations[])
+        : [],
+    [equiposData]
+  );
 
-  const funcionarios =
-    funcionariosData && 'data' in funcionariosData && Array.isArray(funcionariosData.data)
-      ? (funcionariosData.data as FuncionarioWithRelations[])
-      : [];
+  const funcionarios = useMemo(
+    () =>
+      funcionariosData && 'data' in funcionariosData && Array.isArray(funcionariosData.data)
+        ? (funcionariosData.data as FuncionarioWithRelations[])
+        : [],
+    [funcionariosData]
+  );
 
-  // Reset y sincronización al abrir el modal
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<AsignacionEquipoInput>({
+    resolver: zodResolver(asignacionEquipoSchema),
+    mode: 'onBlur',
+    defaultValues: {
+      equipoId: '',
+      tipoAccion: 'asignar',
+      agenciaId: '',
+      funcionarioId: '',
+      areaRetorno: 'soporte_ti',
+      receptorFuncionarioId: '',
+      fecha: new Date().toISOString().split('T')[0],
+      motivo: BASE_MOTIVOS[0],
+      observaciones: '',
+      generarPdf: true,
+    },
+  });
+
+  const selectedEquipoId = watch('equipoId');
+  const tipoAccion = watch('tipoAccion');
+  const selectedAgenciaId = watch('agenciaId');
+  const funcionarioId = watch('funcionarioId');
+  const areaRetorno = watch('areaRetorno');
+  const receptorFuncionarioId = watch('receptorFuncionarioId');
+  const motivo = watch('motivo');
+  const fecha = watch('fecha');
+  const generarPdf = watch('generarPdf');
+
+  const resetModalState = useCallback(() => {
+    reset({
+      equipoId: defaultEquipo ? String(defaultEquipo.id) : '',
+      tipoAccion: 'asignar',
+      agenciaId: '',
+      funcionarioId: '',
+      areaRetorno: 'soporte_ti',
+      receptorFuncionarioId: '',
+      fecha: new Date().toISOString().split('T')[0],
+      motivo: BASE_MOTIVOS[0],
+      observaciones: '',
+      generarPdf: true,
+    });
+    setIsAddingMotivo(false);
+    setNuevoMotivoInput('');
+    setObservacionInput('');
+    setObservacionesList([]);
+    setIsPrintModalOpen(false);
+    setEquipoParaImprimir(null);
+  }, [defaultEquipo, reset]);
+
   useEffect(() => {
     if (isOpen) {
-      if (defaultEquipo) {
-        setSelectedEquipoId(String(defaultEquipo.id));
-        setTipoAccion('asignar');
-        setFuncionarioId('');
-      } else {
-        setSelectedEquipoId('');
-        setFuncionarioId('');
-        setTipoAccion('asignar');
-      }
-      setFecha(new Date().toISOString().split('T')[0]);
-      setMotivo('Dotación de nuevo funcionario');
-      setObservaciones('');
+      resetModalState();
     }
-  }, [isOpen, defaultEquipo]);
+  }, [isOpen, resetModalState]);
 
-  const activeEquipo =
-    equipos.find((e) => String(e.id) === selectedEquipoId) || defaultEquipo || null;
+  const handleCloseModal = () => {
+    resetModalState();
+    onClose();
+  };
 
-  const selectedFuncionario = funcionarios.find((f) => String(f.id) === funcionarioId);
+  const activeEquipo = useMemo(
+    () => equipos.find((e) => String(e.id) === selectedEquipoId) || defaultEquipo || null,
+    [equipos, selectedEquipoId, defaultEquipo]
+  );
 
-  // Opciones de equipos optimizadas con badge de código de activo y custodio
-  const equipoOptions = useMemo(() => {
-    return equipos.map((eq) => ({
-      value: String(eq.id),
-      badge: eq.numero_etiqueta,
-      label: `${eq.tipo_equipo?.nombre || 'Equipo'} · ${eq.marca?.nombre || ''} ${
-        eq.modelo?.nombre || ''
-      }`.trim(),
-      sublabel: eq.funcionario
-        ? `Custodio actual: ${eq.funcionario.nombre} (${
-            eq.funcionario.agencia?.nombre || 'Agencia'
-          })`
-        : 'Disponible en Almacén / Stock TI Central',
+  const selectedFuncionario = useMemo(
+    () => funcionarios.find((f) => String(f.id) === funcionarioId) || null,
+    [funcionarios, funcionarioId]
+  );
+
+  const selectedReceptor = useMemo(
+    () => funcionarios.find((f) => String(f.id) === receptorFuncionarioId) || null,
+    [funcionarios, receptorFuncionarioId]
+  );
+
+  // Lista de Agencias para filtro opcional
+  const agenciasOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    funcionarios.forEach((f) => {
+      if (f.agencia?.id && f.agencia?.nombre) {
+        map.set(f.agencia.id, f.agencia.nombre);
+      }
+    });
+
+    const list = Array.from(map.entries()).map(([id, nombre]) => ({
+      value: String(id),
+      label: nombre,
     }));
-  }, [equipos]);
 
-  // Opciones de funcionarios con cargo y agencia
-  const funcionarioOptions = useMemo(() => {
-    return funcionarios
-      .filter((f) => f.estado)
-      .map((f) => {
-        const cargoText = f.cargo?.nombre || f.departamento_area || 'Personal';
-        const agenciaText = f.agencia?.nombre || 'Agencia Central';
-        const sucursalText = f.agencia?.sucursal?.nombre ? ` (${f.agencia.sucursal.nombre})` : '';
-
-        return {
-          value: String(f.id),
-          label: f.nombre,
-          sublabel: `${cargoText} · ${agenciaText}${sucursalText}`,
-        };
-      });
+    return [{ value: '', label: 'Todas las agencias' }, ...list];
   }, [funcionarios]);
 
-  const motivosPredefinidos = [
-    'Dotación de nuevo funcionario',
-    'Asignación para labores operativas institucionales',
-    'Reasignación por cambio de puesto o agencia',
-    'Sustitución temporal por mantenimiento técnico',
-    'Asignación inicial (Equipo nuevo)',
-    'Devolución por cese o renuncia de funciones',
-  ];
+  // Opciones de equipos: SOLO número de etiqueta (Regla 13.1)
+  const equipoOptions = useMemo(
+    () => [
+      { value: '', label: 'Seleccionar...' },
+      ...equipos.map((eq) => ({
+        value: String(eq.id),
+        label: eq.numero_etiqueta,
+      })),
+    ],
+    [equipos]
+  );
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeEquipo) {
-      showToast.error('Por favor, selecciona un equipo en la columna central');
+  // Opciones de funcionarios: SOLO nombre (Regla 13.1)
+  const funcionarioOptions = useMemo(() => {
+    let filtered = funcionarios.filter((f) => f.estado);
+    if (selectedAgenciaId) {
+      filtered = filtered.filter((f) => String(f.agenciaId) === selectedAgenciaId);
+    }
+
+    return [
+      { value: '', label: 'Seleccionar...' },
+      ...filtered.map((f) => ({
+        value: String(f.id),
+        label: f.nombre,
+      })),
+    ];
+  }, [funcionarios, selectedAgenciaId]);
+
+  // Opciones de receptores: SOLO nombre (Regla 13.1)
+  const receptorOptions = useMemo(
+    () => [
+      { value: '', label: 'Seleccionar...' },
+      ...funcionarios
+        .filter((f) => f.estado)
+        .map((f) => ({
+          value: String(f.id),
+          label: f.nombre,
+        })),
+    ],
+    [funcionarios]
+  );
+
+  // Opciones de motivos (base + personalizados)
+  const motivosOptions = useMemo(
+    () => [
+      ...BASE_MOTIVOS.map((m) => ({ value: m, label: m })),
+      ...customMotivos.map((m) => ({ value: m, label: m })),
+    ],
+    [customMotivos]
+  );
+
+  const handleSaveCustomMotivo = () => {
+    const clean = nuevoMotivoInput.trim();
+    if (!clean) return;
+
+    const existsBase = BASE_MOTIVOS.find((m) => m.toLowerCase() === clean.toLowerCase());
+    if (existsBase) {
+      setValue('motivo', existsBase, { shouldValidate: true });
+      setNuevoMotivoInput('');
+      setIsAddingMotivo(false);
       return;
     }
 
-    if (tipoAccion === 'asignar' && !funcionarioId) {
-      showToast.error('Por favor, selecciona al nuevo funcionario custodio');
+    const existsCustom = customMotivos.find((m) => m.toLowerCase() === clean.toLowerCase());
+    if (existsCustom) {
+      setValue('motivo', existsCustom, { shouldValidate: true });
+      setNuevoMotivoInput('');
+      setIsAddingMotivo(false);
+      return;
+    }
+
+    const next = [...customMotivos, clean];
+    setCustomMotivos(next);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(CUSTOM_MOTIVOS_STORAGE_KEY, JSON.stringify(next));
+    }
+    setValue('motivo', clean, { shouldValidate: true });
+    setNuevoMotivoInput('');
+    setIsAddingMotivo(false);
+  };
+
+  // Manejadores de lista dinámica de observaciones
+  const handleAddObservacion = () => {
+    const clean = observacionInput.trim();
+    if (!clean) return;
+    const next = [...observacionesList, clean];
+    setObservacionesList(next);
+    setValue('observaciones', next.join(' · '));
+    setObservacionInput('');
+  };
+
+  const handleRemoveObservacion = (idx: number) => {
+    const next = observacionesList.filter((_, i) => i !== idx);
+    setObservacionesList(next);
+    setValue('observaciones', next.join(' · '));
+  };
+
+  // Equipo para vista previa antes o después de guardar
+  const previewEquipo = useMemo<EquipoWithRelations | null>(() => {
+    if (equipoParaImprimir) return equipoParaImprimir;
+    if (!activeEquipo) return null;
+
+    const isDevolucion = tipoAccion === 'devolver';
+    const joinedObs =
+      observacionesList.length > 0 ? observacionesList.join(' · ') : activeEquipo.observaciones;
+
+    return {
+      ...activeEquipo,
+      observaciones: joinedObs,
+      funcionario_id: isDevolucion
+        ? null
+        : selectedFuncionario
+        ? selectedFuncionario.id
+        : activeEquipo.funcionario_id,
+      funcionario: isDevolucion
+        ? selectedReceptor || null
+        : selectedFuncionario || activeEquipo.funcionario,
+    };
+  }, [
+    equipoParaImprimir,
+    activeEquipo,
+    tipoAccion,
+    observacionesList,
+    selectedFuncionario,
+    selectedReceptor,
+  ]);
+
+  const onSubmit = async (formValues: AsignacionEquipoInput) => {
+    if (!activeEquipo) {
+      showToast.error('Selecciona un equipo institucional');
       return;
     }
 
@@ -167,28 +370,43 @@ export function AsignacionModal({
         }
       }
 
-      const isReasignacion = Boolean(activeEquipo.funcionario_id && tipoAccion === 'asignar');
-      const isDevolucion = tipoAccion === 'devolver';
+      const isReasignacion = Boolean(
+        activeEquipo.funcionario_id && formValues.tipoAccion === 'asignar'
+      );
+      const isDevolucion = formValues.tipoAccion === 'devolver';
+
+      const areaRetornoNombre =
+        AREAS_RETORNO_OPTIONS.find((a) => a.value === formValues.areaRetorno)?.label ||
+        'Almacén Central TI';
+
+      const finalObservaciones =
+        observacionesList.length > 0
+          ? observacionesList.join(' · ')
+          : formValues.observaciones || undefined;
 
       const nuevoMovimiento: AsignacionMovimiento = {
         id: `asig-${Date.now()}`,
-        fecha,
+        fecha: formValues.fecha,
         tipo: isDevolucion
           ? 'devolucion_almacen'
           : isReasignacion
           ? 'reasignacion'
           : 'asignacion',
         funcionario_nombre: isDevolucion
-          ? undefined
+          ? `Recibido por: ${selectedReceptor?.nombre || 'Técnico TI'} (${areaRetornoNombre})`
           : selectedFuncionario?.nombre || 'Funcionario Asignado',
         cargo_nombre: isDevolucion
-          ? undefined
-          : selectedFuncionario?.cargo?.nombre || selectedFuncionario?.departamento_area || undefined,
+          ? selectedReceptor?.cargo?.nombre || 'Receptor de Stock'
+          : selectedFuncionario?.cargo?.nombre ||
+            selectedFuncionario?.departamento_area ||
+            undefined,
         agencia_nombre: isDevolucion
-          ? undefined
+          ? areaRetornoNombre
           : selectedFuncionario?.agencia?.nombre || undefined,
-        motivo: isDevolucion ? 'Devolución de equipo a Almacén / Stock TI' : motivo,
-        observaciones: observaciones || undefined,
+        motivo: isDevolucion
+          ? `Devolución a ${areaRetornoNombre} - ${formValues.motivo}`
+          : formValues.motivo,
+        observaciones: finalObservaciones,
       };
 
       const updatedHistorial = [...currentHistorial, nuevoMovimiento];
@@ -201,7 +419,8 @@ export function AsignacionModal({
       const res = await updateMutation.mutateAsync({
         id: activeEquipo.id,
         data: {
-          funcionario_id: isDevolucion ? null : Number(funcionarioId),
+          funcionario_id: isDevolucion ? null : Number(formValues.funcionarioId),
+          observaciones: finalObservaciones ?? activeEquipo.observaciones,
           especificaciones: updatedSpecs,
         },
       });
@@ -214,7 +433,20 @@ export function AsignacionModal({
             ? 'Equipo reasignado exitosamente'
             : 'Equipo asignado correctamente'
         );
-        onClose();
+
+        if (formValues.generarPdf) {
+          const equipoActualizado: EquipoWithRelations = {
+            ...activeEquipo,
+            observaciones: finalObservaciones ?? activeEquipo.observaciones,
+            funcionario_id: isDevolucion ? null : Number(formValues.funcionarioId),
+            funcionario: isDevolucion ? selectedReceptor || null : selectedFuncionario || null,
+            especificaciones: updatedSpecs,
+          };
+          setEquipoParaImprimir(equipoActualizado);
+          setIsPrintModalOpen(true);
+        } else {
+          handleCloseModal();
+        }
       } else {
         showToast.error(res.error?.message ?? 'Error al procesar el movimiento');
       }
@@ -223,414 +455,591 @@ export function AsignacionModal({
     }
   };
 
-  // Helper para renderizar icono representativo si no hay foto cargada
   const renderEquipmentIcon = (tipoNombre?: string) => {
     const t = (tipoNombre || '').toLowerCase();
     if (t.includes('monitor') || t.includes('pantalla')) {
-      return <Monitor className="w-10 h-10 text-blue-500" />;
+      return <Monitor className="w-10 h-10 text-blue-500 opacity-80" />;
     }
     if (t.includes('impresora') || t.includes('printer')) {
-      return <Printer className="w-10 h-10 text-indigo-500" />;
+      return <Printer className="w-10 h-10 text-indigo-500 opacity-80" />;
     }
     if (t.includes('celular') || t.includes('movil') || t.includes('telefono')) {
-      return <Smartphone className="w-10 h-10 text-emerald-500" />;
+      return <Smartphone className="w-10 h-10 text-emerald-500 opacity-80" />;
     }
     if (t.includes('servidor') || t.includes('server')) {
-      return <HardDrive className="w-10 h-10 text-purple-500" />;
+      return <HardDrive className="w-10 h-10 text-purple-500 opacity-80" />;
     }
-    return <Laptop className="w-10 h-10 text-blue-600 dark:text-blue-400" />;
+    return <Laptop className="w-10 h-10 text-blue-600 dark:text-blue-400 opacity-80" />;
   };
 
+  const targetPerson = tipoAccion === 'asignar' ? selectedFuncionario : selectedReceptor;
+
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={
-        activeEquipo?.funcionario_id
-          ? `Reasignar / Mover Custodia: ${activeEquipo.numero_etiqueta}`
-          : 'Asignación de Equipo Institucional'
-      }
-      size="4xl"
-    >
-      <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3.5 text-xs">
-        {/* Contenedor de 3 Columnas: Izquierda (Equipo) | Medio (Formulario de Datos) | Derecha (Nueva Persona) */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-stretch">
-          {/* ═════════════════════════════════════════════════════════════════════ */}
-          {/* COLUMNA 1 (IZQUIERDA): DATOS BÁSICOS DEL EQUIPO (ORIGEN)            */}
-          {/* ═════════════════════════════════════════════════════════════════════ */}
-          <div className="flex flex-col justify-between p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-[11px] uppercase tracking-wider">
-                <Tag className="w-3.5 h-3.5 text-blue-600" />
-                <span>Datos Básicos del Equipo</span>
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={handleCloseModal}
+        size="4xl"
+        hideHeader={true}
+        contentClassName="p-0 overflow-hidden flex flex-col"
+      >
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          autoComplete="off"
+          className="flex flex-col text-xs h-full"
+        >
+          {/* Cabecera directa sin descripción */}
+          <div className="bg-white dark:bg-slate-900 px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200/80 dark:border-blue-800/60 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                <ArrowRightLeft className="w-4 h-4 stroke-[2.2]" />
+              </div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight leading-tight">
+                {activeEquipo?.funcionario_id
+                  ? `Mover Custodia · ${activeEquipo.numero_etiqueta}`
+                  : 'Asignación de Equipo TI'}
+              </h3>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Contenedor Grid 3 Columnas */}
+          <div className="bg-slate-100/70 dark:bg-slate-950 p-3 sm:p-3.5 flex-1 overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch h-full">
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              {/* COLUMNA 1: ACTIVO TI & CUSTODIO                                     */}
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+                <div className="bg-slate-50/90 dark:bg-slate-800/80 px-3.5 py-2.5 border-b border-slate-200/90 dark:border-slate-800 flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs shrink-0">
+                  <div className="w-5 h-5 rounded-md bg-blue-100/80 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Monitor className="w-3.5 h-3.5" />
+                  </div>
+                  <span>Activo TI & Custodio</span>
+                </div>
+
+                <div className="p-3 space-y-3 flex-1 flex flex-col justify-start">
+                  {/* Fila 1: Ficha del Activo TI */}
+                  {activeEquipo ? (
+                    <div className="bg-slate-50/60 dark:bg-slate-800/30 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2">
+                      <div className="grid grid-cols-12 gap-2.5 items-center">
+                        <div className="col-span-5 relative h-24 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-800 p-1 flex items-center justify-center overflow-hidden shadow-2xs">
+                          {activeEquipo.imagen ? (
+                            <img
+                              src={activeEquipo.imagen}
+                              alt={activeEquipo.numero_etiqueta}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center justify-center gap-1 text-slate-400">
+                              {renderEquipmentIcon(activeEquipo.tipo_equipo?.nombre)}
+                            </div>
+                          )}
+                          <span className="absolute bottom-1 left-1 bg-slate-900/70 backdrop-blur-xs text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                            <Camera className="w-2.5 h-2.5" /> 1/1
+                          </span>
+                        </div>
+
+                        <div className="col-span-7 space-y-1 text-xs min-w-0">
+                          <span className="inline-block px-2 py-0.5 text-[9px] font-extrabold tracking-wider uppercase rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-200/60 dark:border-blue-900/60">
+                            ACTIVO TI
+                          </span>
+
+                          <p className="font-mono text-base font-black text-slate-900 dark:text-slate-100 tracking-tight leading-none">
+                            {activeEquipo.numero_etiqueta}
+                          </p>
+
+                          <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-700/60 text-[10.5px]">
+                            <div className="flex items-start gap-1.5">
+                              <Monitor className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                              <div className="min-w-0 leading-snug">
+                                <span className="text-slate-400 block text-[9.5px]">Tipo y Marca</span>
+                                <strong className="text-slate-800 dark:text-slate-200 break-words">
+                                  {activeEquipo.tipo_equipo?.nombre || 'Equipo'} · {activeEquipo.marca?.nombre || 'S/M'}
+                                </strong>
+                              </div>
+                            </div>
+
+                            <div className="flex items-start gap-1.5">
+                              <Cpu className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                              <div className="min-w-0 leading-snug">
+                                <span className="text-slate-400 block text-[9.5px]">Serie</span>
+                                <strong className="font-mono text-slate-800 dark:text-slate-200 text-[10px] break-all">
+                                  {activeEquipo.numero_serie || 'Sin serie'}
+                                </strong>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bloque completo para Modelo sin truncamiento */}
+                      <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-700/60 flex items-start gap-1.5 text-[11px]">
+                        <Laptop className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1 leading-snug">
+                          <span className="text-slate-400 mr-1.5">Modelo:</span>
+                          <strong className="text-slate-900 dark:text-slate-100 break-words">
+                            {activeEquipo.modelo?.nombre || 'General'}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-center items-center h-32">
+                      <div className="flex flex-col items-center justify-center">
+                        <Laptop className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+                      </div>
+                      <div className="text-left text-slate-400">
+                        <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                          Sin equipo seleccionado
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Fila 2: Custodio Destino / Receptor */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <div className="flex items-center gap-1.5">
+                        <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>
+                          {tipoAccion === 'asignar' ? 'Custodio Destino' : 'Receptor en Almacén'}
+                        </span>
+                      </div>
+                      {activeEquipo?.funcionario && (
+                        <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400 truncate max-w-[130px]">
+                          Origen: {activeEquipo.funcionario.nombre}
+                        </span>
+                      )}
+                    </div>
+
+                    {targetPerson ? (
+                      <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                        <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/80 border border-blue-200/60 dark:border-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                          {tipoAccion === 'asignar' ? (
+                            <User className="w-5 h-5" />
+                          ) : (
+                            <Warehouse className="w-5 h-5" />
+                          )}
+                        </div>
+
+                        <div className="space-y-0.5 text-xs min-w-0 flex-1">
+                          <p className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 break-words leading-snug">
+                            {targetPerson.nombre}
+                          </p>
+
+                          <div className="flex items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                            <Briefcase className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span className="truncate">
+                              {targetPerson.cargo?.nombre || 'Funcionario'} · {targetPerson.departamento_area || 'Área'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                            <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span className="truncate">
+                              {tipoAccion === 'devolver'
+                                ? AREAS_RETORNO_OPTIONS.find((a) => a.value === areaRetorno)?.label
+                                : targetPerson.agencia?.nombre || 'Sede Central'}
+                            </span>
+                          </div>
+
+                          {(targetPerson.correo || targetPerson.telefono) && (
+                            <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                              <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">
+                                {targetPerson.correo || targetPerson.telefono}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-slate-50/50 dark:bg-slate-800/30 border border-dashed border-slate-200 dark:border-slate-800 text-center text-slate-400 text-[10px]">
+                        <User className="w-3.5 h-3.5 mx-auto mb-0.5 opacity-40 text-slate-400" />
+                        <span>Sin custodio seleccionado</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              {activeEquipo ? (
-                <div className="space-y-2.5">
-                  {/* Foto o Icono representativo del equipo */}
-                  <div className="w-full h-28 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-center overflow-hidden">
-                    {activeEquipo.imagen ? (
-                      <img
-                        src={activeEquipo.imagen}
-                        alt={activeEquipo.numero_etiqueta}
-                        className="w-full h-full object-contain p-1.5"
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center justify-center gap-1 text-slate-400">
-                        {renderEquipmentIcon(activeEquipo.tipo_equipo?.nombre)}
-                        <span className="text-[10px] text-slate-400">Sin foto cargada</span>
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              {/* COLUMNA 2: PARÁMETROS DEL MOVIMIENTO                                */}
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+                <div className="bg-slate-50/90 dark:bg-slate-800/80 px-3.5 py-2.5 border-b border-slate-200/90 dark:border-slate-800 flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs shrink-0">
+                  <div className="w-5 h-5 rounded-md bg-indigo-100/80 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                  </div>
+                  <span>Parámetros del Movimiento</span>
+                </div>
+
+                <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-start">
+                  {/* Barra segmentada si el equipo ya tiene custodio */}
+                  {activeEquipo?.funcionario_id && (
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setValue('tipoAccion', 'asignar')}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          tipoAccion === 'asignar'
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Reasignar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setValue('tipoAccion', 'devolver')}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          tipoAccion === 'devolver'
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <Warehouse className="w-3.5 h-3.5" />
+                        <span>Devolver a Stock</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Selector de Equipo (solo etiqueta) */}
+                  <div>
+                    <Select
+                      id="asignacion-equipo-input"
+                      label="Equipo Institucional *"
+                      size="sm"
+                      searchable
+                      leftIcon={<Monitor className="w-3.5 h-3.5 text-blue-500" />}
+                      options={equipoOptions}
+                      value={selectedEquipoId}
+                      onChange={(e) =>
+                        setValue('equipoId', e.target.value, { shouldValidate: true })
+                      }
+                      disabled={Boolean(defaultEquipo)}
+                      error={errors.equipoId?.message}
+                    />
+                  </div>
+
+                  {tipoAccion === 'asignar' ? (
+                    <>
+                      <div>
+                        <Select
+                          id="asignacion-agencia-select"
+                          label="Agencia / Sucursal"
+                          size="sm"
+                          searchable={false}
+                          clearable={false}
+                          leftIcon={<Building2 className="w-3.5 h-3.5 text-blue-500" />}
+                          options={agenciasOptions}
+                          value={selectedAgenciaId || ''}
+                          onChange={(e) => {
+                            setValue('agenciaId', e.target.value);
+                            setValue('funcionarioId', '');
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <Select
+                          id="asignacion-funcionario-input"
+                          label="Funcionario Custodio *"
+                          size="sm"
+                          searchable
+                          leftIcon={<User className="w-3.5 h-3.5 text-blue-500" />}
+                          options={funcionarioOptions}
+                          value={funcionarioId || ''}
+                          onChange={(e) =>
+                            setValue('funcionarioId', e.target.value, { shouldValidate: true })
+                          }
+                          error={errors.funcionarioId?.message}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <Select
+                          id="devolucion-area-select"
+                          label="Área de Retorno *"
+                          size="sm"
+                          searchable={false}
+                          clearable={false}
+                          leftIcon={<Warehouse className="w-3.5 h-3.5 text-amber-500" />}
+                          options={AREAS_RETORNO_OPTIONS}
+                          value={areaRetorno}
+                          onChange={(e) => setValue('areaRetorno', e.target.value)}
+                        />
+                      </div>
+
+                      <div>
+                        <Select
+                          id="devolucion-receptor-select"
+                          label="Funcionario Receptor *"
+                          size="sm"
+                          searchable
+                          leftIcon={<UserCheck className="w-3.5 h-3.5 text-amber-500" />}
+                          options={receptorOptions}
+                          value={receptorFuncionarioId || ''}
+                          onChange={(e) =>
+                            setValue('receptorFuncionarioId', e.target.value, {
+                              shouldValidate: true,
+                            })
+                          }
+                          error={errors.receptorFuncionarioId?.message}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {/* Motivo con clearable={false} + Botón + para alta rápida */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-end gap-1.5">
+                      <div className="flex-1 min-w-0">
+                        <Select
+                          id="asignacion-motivo-select"
+                          label="Motivo del Movimiento *"
+                          size="sm"
+                          searchable={false}
+                          clearable={false}
+                          leftIcon={<FileCheck2 className="w-3.5 h-3.5 text-blue-500" />}
+                          options={motivosOptions}
+                          value={motivo}
+                          onChange={(e) =>
+                            setValue('motivo', e.target.value, { shouldValidate: true })
+                          }
+                          error={errors.motivo?.message}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddingMotivo((prev) => !prev)}
+                        title="Agregar motivo"
+                        className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                          isAddingMotivo
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300'
+                        }`}
+                      >
+                        {isAddingMotivo ? (
+                          <X className="w-3.5 h-3.5" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    {isAddingMotivo && (
+                      <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <input
+                          type="text"
+                          value={nuevoMotivoInput}
+                          onChange={(e) => setNuevoMotivoInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveCustomMotivo();
+                            }
+                          }}
+                          autoFocus
+                          className="flex-1 h-7 px-2 text-xs rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveCustomMotivo}
+                          className="h-7 px-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
                       </div>
                     )}
                   </div>
 
-                  {/* Código de Activo y Estado */}
-                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-blue-100/90 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/80">
-                      {activeEquipo.numero_etiqueta}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      {activeEquipo.estado_operativo}
-                    </span>
+                  {/* Fecha de Asignación */}
+                  <div>
+                    <Input
+                      id="asignacion-fecha-input"
+                      type="date"
+                      label="Fecha del Movimiento *"
+                      size="sm"
+                      leftIcon={<Calendar className="w-3.5 h-3.5 text-blue-500" />}
+                      value={fecha}
+                      error={errors.fecha?.message}
+                      {...register('fecha')}
+                    />
                   </div>
+                </div>
+              </div>
 
-                  {/* Ficha Técnica: Modelo, Marca, Tipo y Serie */}
-                  <div className="space-y-1 bg-white dark:bg-slate-900/80 p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-800 text-[11px]">
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
-                      <span>Tipo:</span>
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {activeEquipo.tipo_equipo?.nombre || 'General'}
-                      </strong>
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              {/* COLUMNA 3: CONDICIONES Y OBSERVACIONES                              */}
+              {/* ═══════════════════════════════════════════════════════════════════ */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col overflow-hidden">
+                <div className="bg-slate-50/90 dark:bg-slate-800/80 px-3.5 py-2.5 border-b border-slate-200/90 dark:border-slate-800 flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold text-xs shrink-0">
+                  <div className="w-5 h-5 rounded-md bg-amber-100/80 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <ClipboardCheck className="w-3.5 h-3.5" />
+                  </div>
+                  <span>Condiciones y Observaciones</span>
+                </div>
+
+                <div className="p-3 flex-1 flex flex-col gap-2.5 overflow-hidden">
+                  {/* Lista dinámica de observaciones sin ejemplos ni chips */}
+                  <div className="flex-1 flex flex-col space-y-1.5 min-h-0">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="asignacion-observacion-input"
+                        className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap truncate"
+                      >
+                        Observaciones de Entrega
+                      </label>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                        {observacionesList.length}
+                      </span>
                     </div>
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
-                      <span>Marca:</span>
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {activeEquipo.marca?.nombre || 'S/M'}
-                      </strong>
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id="asignacion-observacion-input"
+                        type="text"
+                        value={observacionInput}
+                        onChange={(e) => setObservacionInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddObservacion();
+                          }
+                        }}
+                        className="flex-1 h-8 px-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        leftIcon={<Plus className="w-3.5 h-3.5" />}
+                        onClick={handleAddObservacion}
+                        className="h-8 px-2.5 rounded-xl text-xs font-semibold shrink-0"
+                      >
+                        Agregar
+                      </Button>
                     </div>
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400">
-                      <span>Modelo:</span>
-                      <strong className="text-slate-800 dark:text-slate-200 truncate max-w-[130px]">
-                        {activeEquipo.modelo?.nombre || 'S/M'}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 pt-0.5 border-t border-slate-100 dark:border-slate-800">
-                      <span>Serie (S/N):</span>
-                      <strong className="font-mono text-[10px] text-slate-700 dark:text-slate-300 truncate max-w-[130px]">
-                        {activeEquipo.numero_serie || 'Sin registro'}
-                      </strong>
+
+                    <div className="flex-1 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50/40 dark:bg-slate-800/20 p-2 overflow-y-auto min-h-[160px] max-h-[210px]">
+                      {observacionesList.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-[11px]">
+                          <span>Sin observaciones agregadas</span>
+                        </div>
+                      ) : (
+                        <ul className="space-y-1">
+                          {observacionesList.map((obs, idx) => (
+                            <li
+                              key={`${obs}-${idx}`}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 shadow-2xs"
+                            >
+                              <span className="break-words flex-1 leading-snug">{obs}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveObservacion(idx)}
+                                className="text-slate-400 hover:text-rose-500 shrink-0 p-0.5"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   </div>
-
-                  {/* Custodio Actual (A quién pertenecía) */}
-                  {activeEquipo.funcionario ? (
-                    <div className="p-2.5 bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/90 dark:border-amber-900/50 rounded-xl space-y-1 text-amber-900 dark:text-amber-200">
-                      <div className="flex items-center justify-between text-[10px] font-semibold text-amber-700 dark:text-amber-400 pb-0.5 border-b border-amber-200/60 dark:border-amber-900/40">
-                        <span className="flex items-center gap-1">
-                          <User className="w-3 h-3 text-amber-600" />
-                          Custodio Actual (Origen)
-                        </span>
-                        <ArrowRightLeft className="w-3 h-3 text-amber-500" />
-                      </div>
-                      <p className="text-xs font-bold text-amber-950 dark:text-amber-100 truncate">
-                        {activeEquipo.funcionario.nombre}
-                      </p>
-                      <p className="text-[10px] text-amber-800/90 dark:text-amber-300 truncate">
-                        {activeEquipo.funcionario.cargo?.nombre ||
-                          activeEquipo.funcionario.departamento_area ||
-                          'Personal Asignado'}
-                      </p>
-                      <p className="text-[9px] text-amber-700 dark:text-amber-400 truncate">
-                        {activeEquipo.funcionario.agencia?.nombre || 'Agencia'}
-                        {activeEquipo.funcionario.agencia?.sucursal?.nombre
-                          ? ` (${activeEquipo.funcionario.agencia.sucursal.nombre})`
-                          : ''}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="p-2.5 bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200/90 dark:border-emerald-900/50 rounded-xl space-y-0.5 text-emerald-900 dark:text-emerald-200">
-                      <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                        <Warehouse className="w-3 h-3 text-emerald-600" />
-                        <span>En Almacén / Stock Central TI</span>
-                      </div>
-                      <p className="text-[10px] text-emerald-800 dark:text-emerald-300">
-                        Equipo libre disponible para su asignación.
-                      </p>
-                    </div>
-                  )}
                 </div>
-              ) : (
-                <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 my-auto">
-                  <Laptop className="w-8 h-8 mx-auto mb-2 opacity-40 text-blue-500" />
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    Sin equipo seleccionado
-                  </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    Elige un equipo en la columna central para cargar su información.
-                  </p>
-                </div>
-              )}
+              </div>
             </div>
           </div>
 
           {/* ═════════════════════════════════════════════════════════════════════ */}
-          {/* COLUMNA 2 (MEDIO): INTRODUCIR DATOS (FORMULARIO PRINCIPAL)          */}
+          {/* PIE DE ACCIÓN FIJO: SWITCH ACTA PDF + VISTA PREVIA + GUARDAR          */}
           {/* ═════════════════════════════════════════════════════════════════════ */}
-          <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
-            <div className="flex items-center gap-1.5 pb-1 border-b border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-[11px] uppercase tracking-wider">
-              <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600" />
-              <span>Introducir Datos del Movimiento</span>
-            </div>
-
-            {/* Pestañas de Tipo de Acción (Reasignar o Devolver) */}
-            {activeEquipo?.funcionario_id && (
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setTipoAccion('asignar')}
-                  className={`flex-1 py-1 px-2 rounded-md font-semibold text-center transition-all flex items-center justify-center gap-1 text-[11px] ${
-                    tipoAccion === 'asignar'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          <div className="bg-white dark:bg-slate-900 px-5 py-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            {/* Switch On/Off para Generar Acta Oficial PDF al Guardar */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={generarPdf}
+              onClick={() => setValue('generarPdf', !generarPdf)}
+              className="flex items-center gap-2.5 group focus:outline-none"
+            >
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                  generarPdf ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                    generarPdf ? 'translate-x-4.5' : 'translate-x-1'
                   }`}
-                >
-                  <UserPlus className="w-3 h-3" />
-                  Reasignar
-                </button>
-                <button
+                />
+              </span>
+              <span
+                className={`text-xs font-semibold transition-colors ${
+                  generarPdf
+                    ? 'text-blue-700 dark:text-blue-400'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Generar acta PDF
+              </span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              {previewEquipo && (
+                <Button
                   type="button"
-                  onClick={() => setTipoAccion('devolver')}
-                  className={`flex-1 py-1 px-2 rounded-md font-semibold text-center transition-all flex items-center justify-center gap-1 text-[11px] ${
-                    tipoAccion === 'devolver'
-                      ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Eye className="w-3.5 h-3.5 text-blue-600" />}
+                  onClick={() => {
+                    setEquipoParaImprimir(previewEquipo);
+                    setIsPrintModalOpen(true);
+                  }}
+                  className="rounded-xl px-3.5 h-8 text-xs font-semibold text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950/50"
                 >
-                  <Warehouse className="w-3 h-3" />
-                  Devolver a Stock
-                </button>
-              </div>
-            )}
-
-            {/* Selector de Equipo */}
-            <div>
-              <Select
-                id="asignacion-equipo-input"
-                label="Seleccionar Equipo *"
-                options={equipoOptions}
-                value={selectedEquipoId}
-                onChange={(e) => setSelectedEquipoId(e.target.value)}
-                placeholder="Buscar por código de activo, serie o modelo..."
-                disabled={Boolean(defaultEquipo)}
-              />
-            </div>
-
-            {/* Selector de Funcionario si la acción es Asignar / Reasignar */}
-            {tipoAccion === 'asignar' ? (
-              <div>
-                <Select
-                  id="asignacion-funcionario-input"
-                  label="Nuevo Propietario / Custodio *"
-                  options={funcionarioOptions}
-                  value={funcionarioId}
-                  onChange={(e) => setFuncionarioId(e.target.value)}
-                  placeholder="Buscar funcionario por nombre, cargo o agencia..."
-                />
-              </div>
-            ) : (
-              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-200">
-                El equipo será devuelto a almacén general y quedará desvinculado de custodio.
-              </div>
-            )}
-
-            {/* Fecha y Motivo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <Input
-                  id="asignacion-fecha-input"
-                  type="date"
-                  label="Fecha del Movimiento *"
-                  value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  Motivo *
-                </label>
-                <select
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  className="w-full h-8 text-xs px-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100"
-                >
-                  {motivosPredefinidos.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Observaciones */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                Observaciones / Condiciones de Entrega
-              </label>
-              <textarea
-                value={observaciones}
-                onChange={(e) => setObservaciones(e.target.value)}
-                rows={2}
-                placeholder="Detallar accesorios (mouse, cargador, maletín), estado físico del equipo..."
-                className="w-full text-xs p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100 resize-none"
-              />
-            </div>
-          </div>
-
-          {/* ═════════════════════════════════════════════════════════════════════ */}
-          {/* COLUMNA 3 (DERECHA): DATOS BÁSICOS DE LA PERSONA ASIGNADA (DESTINO)  */}
-          {/* ═════════════════════════════════════════════════════════════════════ */}
-          <div className="flex flex-col justify-between p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-[11px] uppercase tracking-wider">
-                <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                <span>Datos Básicos de la Persona Asignada</span>
-              </div>
-
-              {tipoAccion === 'asignar' ? (
-                selectedFuncionario ? (
-                  <div className="space-y-2.5">
-                    {/* Tarjeta de Identidad del Nuevo Propietario */}
-                    <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-blue-200/80 dark:border-blue-900/60 shadow-2xs space-y-2">
-                      <div className="flex items-center gap-2.5">
-                        {/* Avatar con Iniciales */}
-                        <div className="w-11 h-11 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-xs flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-800">
-                          {selectedFuncionario.nombre
-                            .split(' ')
-                            .map((n) => n[0])
-                            .slice(0, 2)
-                            .join('')}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                              {selectedFuncionario.nombre}
-                            </p>
-                            <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 shrink-0">
-                              Nuevo Custodio
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
-                            {selectedFuncionario.cargo?.nombre ||
-                              selectedFuncionario.departamento_area ||
-                              'Personal Institucional'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Detalles Organizacionales en Bloques Compactos */}
-                      <div className="space-y-1.5 pt-1 text-[11px]">
-                        <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
-                          <span className="text-slate-400 font-medium flex items-center gap-1">
-                            <Briefcase className="w-3 h-3 text-slate-400" />
-                            Cargo:
-                          </span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
-                            {selectedFuncionario.cargo?.nombre ||
-                              selectedFuncionario.departamento_area ||
-                              'Asignado'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
-                          <span className="text-slate-400 font-medium flex items-center gap-1">
-                            <Building2 className="w-3 h-3 text-slate-400" />
-                            Sucursal:
-                          </span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
-                            {selectedFuncionario.agencia?.sucursal?.nombre || 'Principal'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
-                          <span className="text-slate-400 font-medium flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-slate-400" />
-                            Agencia:
-                          </span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
-                            {selectedFuncionario.agencia?.nombre || 'Central'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Contacto directo */}
-                      <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[10px] text-slate-500 dark:text-slate-400">
-                        {selectedFuncionario.telefono && (
-                          <div className="flex items-center gap-1.5">
-                            <Phone className="w-3 h-3 text-slate-400" />
-                            <span>{selectedFuncionario.telefono}</span>
-                          </div>
-                        )}
-                        {selectedFuncionario.correo && (
-                          <div className="flex items-center gap-1.5 truncate">
-                            <Mail className="w-3 h-3 text-slate-400" />
-                            <span className="truncate">{selectedFuncionario.correo}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-blue-200/80 dark:border-blue-900/50 bg-blue-50/20 dark:bg-blue-950/10 text-slate-400 my-auto">
-                    <UserPlus className="w-8 h-8 mx-auto mb-2 text-blue-500 opacity-60" />
-                    <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                      Sin nuevo propietario
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Selecciona un funcionario en el buscador central para ver sus datos.
-                    </p>
-                  </div>
-                )
-              ) : (
-                /* Destino Almacén TI */
-                <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-amber-200/80 dark:border-amber-900/60 shadow-2xs space-y-2 text-center my-auto">
-                  <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
-                    <Warehouse className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Destino: Almacén / Stock Central TI
-                  </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    El equipo quedará registrado como disponible en bodega central TI, liberando la custodia personal.
-                  </p>
-                </div>
+                  Vista Previa
+                </Button>
               )}
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                leftIcon={<Send className="w-3.5 h-3.5" />}
+                isLoading={isSubmitting || updateMutation.isPending}
+                className="rounded-xl px-4 h-8 text-xs font-bold shadow-xs"
+              >
+                {tipoAccion === 'devolver' ? 'Confirmar Devolución' : 'Guardar Asignación'}
+              </Button>
             </div>
           </div>
-        </div>
+        </form>
+      </Modal>
 
-        {/* ═════════════════════════════════════════════════════════════════════ */}
-        {/* FOOTER: BOTONES DE ACCIÓN                                            */}
-        {/* ═════════════════════════════════════════════════════════════════════ */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            type="submit"
-            isLoading={updateMutation.isPending}
-          >
-            {tipoAccion === 'devolver'
-              ? 'Confirmar Devolución a Stock'
-              : activeEquipo?.funcionario_id
-              ? 'Confirmar Reasignación'
-              : 'Asignar Equipo'}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      {/* Modal de Impresión Oficial de Acta de Asignación y Custodia */}
+      <AsignacionPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => {
+          setIsPrintModalOpen(false);
+          if (equipoParaImprimir && !isOpen) {
+            handleCloseModal();
+          }
+        }}
+        equipo={previewEquipo}
+      />
+    </>
   );
 }

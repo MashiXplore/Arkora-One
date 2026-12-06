@@ -59,6 +59,7 @@ export function InformesFilters({
         <div className="lg:col-span-5">
           <Input
             id="informes-search"
+            placeholder="Buscar informe..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             leftIcon={<Search className="w-3.5 h-3.5 text-slate-400" />}

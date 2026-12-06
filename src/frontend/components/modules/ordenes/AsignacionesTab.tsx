@@ -17,6 +17,7 @@ import {
   RotateCcw,
   ArrowRightLeft,
   User,
+  X,
 } from 'lucide-react';
 import type { OrdenWithRelations, EstadoOrden } from '@/types/orden.types';
 import type { User as UserType } from '@/types/user.types';
@@ -90,12 +91,15 @@ export function AsignacionesTab({ onViewDetail }: AsignacionesTabProps) {
       id: 'numero_orden',
       header: 'N° Orden',
       cell: (row: OrdenWithRelations) => (
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => onViewDetail(row)}
-          className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+          className="justify-start px-0 py-0 h-auto font-mono text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline hover:bg-transparent"
         >
           {row.numero_orden}
-        </button>
+        </Button>
       ),
     },
     {
@@ -206,35 +210,58 @@ export function AsignacionesTab({ onViewDetail }: AsignacionesTabProps) {
         isOpen={Boolean(reassigningOrden)}
         onClose={() => setReassigningOrden(null)}
         title="Asignar Técnico Responsable"
-        description={`Asignar o reasignar la orden ${reassigningOrden?.numero_orden} (${reassigningOrden?.equipo.numero_etiqueta})`}
         size="md"
+        hideHeader={true}
       >
-        <div className="space-y-4">
-          <Select
-            id="modal-select-nuevo-tecnico"
-            label="Seleccionar Técnico"
-            options={[
-              { value: '', label: 'Desasignar (Sin técnico)' },
-              ...users
-                .filter((u) => u.isActive)
-                .map((u) => ({
-                  value: u.id,
-                  label: `${u.name} (${u.role?.name || 'Técnico'})`,
-                })),
-            ]}
-            value={newTecnicoId}
-            onChange={(e) => setNewTecnicoId(e.target.value)}
-          />
+        <div className="-mx-4 -mt-3.5 mb-3 px-4 py-2.5 bg-gradient-to-r from-slate-50 via-blue-50/40 to-indigo-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shadow-blue-500/20">
+              <UserCheck className="w-4 h-4" />
+            </div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+              Asignar Técnico · {reassigningOrden?.numero_orden}
+            </h2>
+          </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <Button variant="outline" size="sm" onClick={() => setReassigningOrden(null)}>
-              Cancelar
-            </Button>
+          <button
+            type="button"
+            onClick={() => setReassigningOrden(null)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Cerrar modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 shadow-2xs">
+            <Select
+              id="modal-select-nuevo-tecnico"
+              label="Técnico Responsable"
+              searchable
+              clearable={false}
+              size="sm"
+              options={[
+                { value: '', label: 'Sin asignar' },
+                ...users
+                  .filter((u) => u.isActive)
+                  .map((u) => ({
+                    value: String(u.id),
+                    label: u.name,
+                  })),
+              ]}
+              value={newTecnicoId}
+              onChange={(e) => setNewTecnicoId(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
             <Button
               variant="primary"
               size="sm"
               onClick={handleReassign}
               isLoading={updateMutation.isPending}
+              leftIcon={<UserCheck className="w-3.5 h-3.5" />}
             >
               Confirmar Asignación
             </Button>

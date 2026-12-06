@@ -62,13 +62,16 @@ export function InformesTab({ onViewInforme, onCreateNewInforme }: InformesTabPr
       header: 'Título del Informe',
       cell: (row: InformeWithRelations) => (
         <div className="flex flex-col">
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            leftIcon={<FileText className="w-3.5 h-3.5 shrink-0" />}
             onClick={() => onViewInforme(row.id)}
-            className="text-left font-semibold text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1.5"
+            className="justify-start px-0 py-0 h-auto font-semibold text-xs text-blue-600 dark:text-blue-400 hover:underline hover:bg-transparent"
           >
-            <FileText className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate max-w-[220px]">{row.titulo}</span>
-          </button>
+          </Button>
           <span className="text-[11px] text-slate-400">{row.tipo_informe}</span>
         </div>
       ),

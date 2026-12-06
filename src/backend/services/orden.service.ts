@@ -3,7 +3,7 @@
 // Skill: api-design-principles, typescript-pro
 
 import { ordenRepository, informeRepository } from '@/backend/repositories/orden.repository';
-import { prisma } from '@/backend/db/prisma';
+import { equipoRepository } from '@/backend/repositories/equipo.repository';
 import type {
   CreateOrdenInput,
   UpdateOrdenInput,
@@ -42,9 +42,8 @@ export const ordenService = {
 
     // Si la orden entra en reparación o mantenimiento, actualizar estado del equipo a en_mantenimiento
     if (data.id_equipo && (data.estado === 'creado' || data.estado === 'en_proceso')) {
-      await prisma.equipo.update({
-        where: { id: data.id_equipo },
-        data: { estado_operativo: 'en_mantenimiento' },
+      await equipoRepository.update(data.id_equipo, {
+        estado_operativo: 'en_mantenimiento',
       }).catch(() => {
         // Ignorar si ya está en mantenimiento
       });
@@ -64,9 +63,8 @@ export const ordenService = {
     // Si la orden finaliza o se entrega, restaurar el equipo a operativo
     if (data.estado === 'finalizado' || data.estado === 'entregado') {
       const equipoId = data.id_equipo || exists.id_equipo;
-      await prisma.equipo.update({
-        where: { id: equipoId },
-        data: { estado_operativo: 'operativo' },
+      await equipoRepository.update(equipoId, {
+        estado_operativo: 'operativo',
       }).catch(() => {
         // Ignorar error si el equipo fue modificado
       });
@@ -121,14 +119,10 @@ export const ordenService = {
 
     // Si se subió una nueva foto para el informe/equipo, actualizar el activo en inventario
     if (data.nueva_foto_equipo) {
-      const orden = await prisma.orden.findUnique({
-        where: { id: data.orden_id },
-        select: { id_equipo: true },
-      });
+      const orden = await ordenRepository.findById(data.orden_id);
       if (orden?.id_equipo) {
-        await prisma.equipo.update({
-          where: { id: orden.id_equipo },
-          data: { imagen: data.nueva_foto_equipo },
+        await equipoRepository.update(orden.id_equipo, {
+          imagen: data.nueva_foto_equipo,
         }).catch(() => {});
       }
     }
@@ -136,9 +130,8 @@ export const ordenService = {
     const informe = await informeRepository.create(data);
 
     // Al emitir informe técnico, actualizar el estado de la orden a finalizado si está en proceso o creada
-    await prisma.orden.update({
-      where: { id: data.orden_id },
-      data: { estado: 'finalizado' },
+    await ordenRepository.update(data.orden_id, {
+      estado: 'finalizado',
     }).catch(() => {});
 
     return informe;

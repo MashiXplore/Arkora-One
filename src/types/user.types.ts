@@ -14,6 +14,7 @@ export interface User {
   name: string;
   username: string;
   email: string;
+  avatar?: string | null;
   roleId: number;
   isActive: boolean;
   createdAt: string;
@@ -31,6 +32,7 @@ export interface CreateUserPayload {
   username: string;
   email: string;
   password: string;
+  avatar?: string | null;
   roleId: number;
 }
 
@@ -39,6 +41,7 @@ export interface UpdateUserPayload {
   name?: string;
   username?: string;
   email?: string;
+  avatar?: string | null;
   password?: string;
   roleId?: number;
   isActive?: boolean;
@@ -48,7 +51,11 @@ export interface UpdateUserPayload {
 export interface AuthSession {
   userId: number;
   name: string;
+  username?: string;
   email: string;
+  avatar?: string | null;
   role: UserRole;
   isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }

@@ -495,17 +495,51 @@ export const informeRepository = {
   },
 
   async getMetrics() {
-    const [total, byTipoGroups] = await prisma.$transaction([
+    const [total, byTipoGroups, fallasGraves, bajas, cambioPiezas] = await prisma.$transaction([
       prisma.informe.count(),
       prisma.informe.groupBy({
         by: ['tipo_informe'],
         _count: { id: true },
         orderBy: { tipo_informe: 'asc' },
       }),
+      prisma.informe.count({
+        where: {
+          OR: [
+            { tipo_informe: { contains: 'grave' } },
+            { tipo_informe: { contains: 'falla' } },
+          ],
+        },
+      }),
+      prisma.informe.count({
+        where: {
+          OR: [
+            { tipo_informe: { contains: 'baja' } },
+            { tipo_informe: { contains: 'obsolescencia' } },
+          ],
+        },
+      }),
+      prisma.informe.count({
+        where: {
+          OR: [
+            { tipo_informe: { contains: 'pieza' } },
+            { tipo_informe: { contains: 'reemplazo' } },
+            { solucion_aplicada: { contains: 'repuesto' } },
+            { solucion_aplicada: { contains: 'cambio' } },
+            { solucion_aplicada: { contains: 'disco' } },
+            { solucion_aplicada: { contains: 'memoria' } },
+          ],
+        },
+      }),
     ]);
+
+    const otros = Math.max(0, total - (fallasGraves + cambioPiezas + bajas));
 
     return {
       total,
+      fallasGraves,
+      cambioPiezas,
+      bajas,
+      otros,
       byTipo: byTipoGroups.map((g) => {
         const count = (g as unknown as { _count?: { id?: number } })._count?.id ?? 0;
         return {

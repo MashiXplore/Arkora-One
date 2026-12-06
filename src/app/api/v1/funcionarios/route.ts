@@ -5,18 +5,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { funcionarioService } from '@/backend/services/funcionario.service';
 import { createFuncionarioSchema } from '@/backend/validators/funcionario.validator';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'funcionarios', 'read');
+    if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
@@ -56,12 +53,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'funcionarios', 'create');
+    if (denied) return denied;
 
     const body = await request.json();
     const result = createFuncionarioSchema.safeParse(body);

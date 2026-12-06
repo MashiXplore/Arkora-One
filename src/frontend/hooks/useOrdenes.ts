@@ -14,6 +14,7 @@ import type {
   EstadoOrden,
   TipoServicio,
   Prioridad,
+  CategoriaOperacionOrden,
 } from '@/types/orden.types';
 
 export const ORDENES_QUERY_KEY = 'ordenes';
@@ -52,6 +53,30 @@ export function useOrdenMetrics() {
   return useQuery({
     queryKey: [ORDENES_QUERY_KEY, 'metrics'],
     queryFn: () => ordenService.getMetrics(),
+  });
+}
+
+export function useOrdenesUnified(
+  params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    categoria?: CategoriaOperacionOrden;
+    subtipo?: string;
+    estado?: string;
+    prioridad?: Prioridad;
+  } = {}
+) {
+  return useQuery({
+    queryKey: [ORDENES_QUERY_KEY, 'unified', params],
+    queryFn: () => ordenService.getUnified(params),
+  });
+}
+
+export function useOrdenUnifiedMetrics() {
+  return useQuery({
+    queryKey: [ORDENES_QUERY_KEY, 'unified-metrics'],
+    queryFn: () => ordenService.getUnifiedMetrics(),
   });
 }
 
@@ -148,5 +173,12 @@ export function useDeleteInforme() {
       queryClient.invalidateQueries({ queryKey: [INFORMES_QUERY_KEY] });
       queryClient.invalidateQueries({ queryKey: [ORDENES_QUERY_KEY] });
     },
+  });
+}
+
+export function useInformeMetrics() {
+  return useQuery({
+    queryKey: [INFORMES_QUERY_KEY, 'metrics'],
+    queryFn: () => ordenService.getInformeMetrics(),
   });
 }

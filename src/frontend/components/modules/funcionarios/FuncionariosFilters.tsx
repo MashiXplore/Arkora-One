@@ -1,6 +1,6 @@
 // src/frontend/components/modules/funcionarios/FuncionariosFilters.tsx
 // Barra de filtros específica para el módulo de Funcionarios
-// Skill: react-modernization
+// Cumple con Regla 13 y Regla 15: Inputs compactos, cero placeholders de ejemplo redundantes
 
 'use client';
 
@@ -60,16 +60,16 @@ export function FuncionariosFilters({
   );
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 shadow-2xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-center">
         {/* Búsqueda en vivo */}
         <div className="lg:col-span-1">
           <Input
             id="filter-search-funcionario"
-            placeholder="Buscar por nombre, correo..."
+            placeholder="Buscar funcionario..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            leftIcon={<Search className="w-4 h-4 text-slate-400" />}
+            leftIcon={<Search className="w-3.5 h-3.5 text-slate-400" />}
           />
         </div>
 
@@ -116,29 +116,30 @@ export function FuncionariosFilters({
         </div>
 
         {/* Estado + Reset */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <div className="flex-1">
             <Select
-              id="filter-estado"
+              id="filter-estado-funcionario"
               value={estadoFilter}
               onChange={(e) => onEstadoChange(e.target.value)}
               options={[
                 { value: '', label: 'Todos los Estados' },
-                { value: 'true', label: 'Activos' },
-                { value: 'false', label: 'Inactivos' },
+                { value: 'true', label: 'Activo' },
+                { value: 'false', label: 'Inactivo' },
               ]}
             />
           </div>
 
           {hasActiveFilters && (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={onReset}
-              title="Restablecer filtros"
-              className="px-2"
+              leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+              className="text-xs h-9 px-2"
+              title="Limpiar filtros"
             >
-              <RotateCcw className="w-4 h-4" />
+              Limpiar
             </Button>
           )}
         </div>

@@ -4,7 +4,7 @@
 
 'use client';
 
-import { useInformes } from '@/frontend/hooks/useOrdenes';
+import { useInformeMetrics } from '@/frontend/hooks/useOrdenes';
 import { StatsCard } from '@/frontend/components/ui';
 import {
   FileText,
@@ -13,40 +13,26 @@ import {
   Archive,
   BarChart2,
 } from 'lucide-react';
-import type { InformeWithRelations } from '@/types/orden.types';
+import type { InformeMetrics as IMetrics } from '@/types/orden.types';
 
 export function InformesMetrics() {
-  const { data, isLoading } = useInformes({ pageSize: 150 });
-  const informes =
-    data && 'data' in data && Array.isArray(data.data)
-      ? (data.data as InformeWithRelations[])
-      : [];
+  const { data, isLoading } = useInformeMetrics();
+  const metrics: IMetrics =
+    data && 'success' in data && data.success && data.data
+      ? (data.data as IMetrics)
+      : {
+          total: 0,
+          fallasGraves: 0,
+          cambioPiezas: 0,
+          bajas: 0,
+          otros: 0,
+          byTipo: [],
+        };
 
-  const total = informes.length;
-
-  // Clasificación
-  const fallasGraves = informes.filter((inf) =>
-    inf.tipo_informe.toLowerCase().includes('grave') ||
-    inf.tipo_informe.toLowerCase().includes('falla')
-  ).length;
-
-  const cambioPiezas = informes.filter((inf) =>
-    inf.tipo_informe.toLowerCase().includes('pieza') ||
-    inf.tipo_informe.toLowerCase().includes('reemplazo') ||
-    (inf.solucion_aplicada && (
-      inf.solucion_aplicada.toLowerCase().includes('repuesto') ||
-      inf.solucion_aplicada.toLowerCase().includes('cambio') ||
-      inf.solucion_aplicada.toLowerCase().includes('disco') ||
-      inf.solucion_aplicada.toLowerCase().includes('memoria')
-    ))
-  ).length;
-
-  const bajas = informes.filter((inf) =>
-    inf.tipo_informe.toLowerCase().includes('baja') ||
-    inf.tipo_informe.toLowerCase().includes('obsolescencia')
-  ).length;
-
-  const otros = Math.max(0, total - (fallasGraves + cambioPiezas + bajas));
+  const total = metrics.total;
+  const fallasGraves = metrics.fallasGraves;
+  const cambioPiezas = metrics.cambioPiezas;
+  const bajas = metrics.bajas;
 
   const pctGraves = total > 0 ? Math.round((fallasGraves / total) * 100) : 0;
   const pctPiezas = total > 0 ? Math.round((cambioPiezas / total) * 100) : 0;

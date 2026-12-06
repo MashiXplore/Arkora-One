@@ -1,15 +1,35 @@
 // src/frontend/components/modules/asignaciones/AsignacionPrintModal.tsx
-// Ficha / Acta de Asignación y Entrega de Equipos TI para impresión oficial y descarga de PDF real
-// Skill: react-modernization
+// Ficha / Acta Oficial de Asignación y Entrega de Activo TI con diseño corporativo institucional
+// Cumple con la Regla 14 de AGENTS.md: Estándar Visual de Documentos y Visores PDF con PDF real descargable en tamaño Carta (Letter)
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Modal, Button, showToast } from '@/frontend/components/ui';
-import { Printer, Download, Eye, ShieldCheck } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  User,
+  Laptop,
+  FileText,
+  MapPin,
+  Globe,
+  Phone,
+  Mail,
+  Briefcase,
+  Building2,
+  Hash,
+  Cpu,
+} from 'lucide-react';
 import type { EquipoWithRelations } from '@/types/equipo.types';
+import { DEFAULT_CONFIG } from '@/types/config.types';
 import { useConfig } from '@/frontend/hooks/useConfig';
-import { downloadElementAsPdf, openElementPdfPreview } from '@/frontend/utils/pdfGenerator';
+import {
+  downloadElementAsPdf,
+  downloadPdfBlob,
+  openElementPdfPreview,
+  generateElementPdfBlobUrl,
+} from '@/frontend/utils/pdfGenerator';
 
 export interface AsignacionPrintModalProps {
   isOpen: boolean;
@@ -24,22 +44,108 @@ export function AsignacionPrintModal({
 }: AsignacionPrintModalProps) {
   const { config } = useConfig();
   const [isPdfLoading, setIsPdfLoading] = useState(false);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'document' | 'pdf'>('document');
 
-  if (!equipo) return null;
+  // Limpiar el PDF en memoria cuando se modifica la configuración o se abre el modal
+  useEffect(() => {
+    setPdfBlobUrl(null);
+    if (!isOpen) {
+      setViewMode('document');
+    }
+  }, [isOpen, config, equipo]);
 
-  const currentDate = new Date().toLocaleDateString('es-BO', {
+  // Hook incondicional para evaluar especificaciones si aplica
+  const specs = useMemo<Record<string, string>>(() => {
+    if (!equipo || !equipo.especificaciones) return {};
+    if (typeof equipo.especificaciones === 'object') {
+      const result: Record<string, string> = {};
+      for (const [k, v] of Object.entries(equipo.especificaciones)) {
+        if (v !== undefined && v !== null && typeof v !== 'object') {
+          result[k] = String(v);
+        }
+      }
+      return result;
+    }
+    return {};
+  }, [equipo?.especificaciones]);
+
+  if (!isOpen || !equipo) return null;
+
+  const institucion = config.institucion;
+
+  // Fecha formal en formato DD/MM/AAAA
+  const currentDateFormatted = new Date().toLocaleDateString('es-BO', {
     day: '2-digit',
-    month: 'long',
+    month: '2-digit',
     year: 'numeric',
   });
 
+  // Cálculo exacto de resta entre fecha de incorporación y fecha actual
+  // Devuelve los años en número grande y los meses/días en números pequeños
+  const getAntiguedadDetallada = (fecha: string | Date | null | undefined) => {
+    const rawDate = fecha ? new Date(fecha) : new Date(equipo.createdAt);
+    if (isNaN(rawDate.getTime())) {
+      return {
+        years: 0,
+        months: 0,
+        days: 0,
+        textoAnio: '0 AÑOS',
+        textoMesesDias: '0 meses y 0 días',
+        fechaIngreso: 'No registrada',
+      };
+    }
+
+    const hoy = new Date();
+    let years = hoy.getFullYear() - rawDate.getFullYear();
+    let months = hoy.getMonth() - rawDate.getMonth();
+    let days = hoy.getDate() - rawDate.getDate();
+
+    if (days < 0) {
+      months -= 1;
+      const prevMonthLastDay = new Date(hoy.getFullYear(), hoy.getMonth(), 0).getDate();
+      days += prevMonthLastDay;
+    }
+    if (months < 0) {
+      years -= 1;
+      months += 12;
+    }
+
+    if (years < 0) {
+      years = 0;
+      months = 0;
+      days = 0;
+    }
+
+    const textoAnio = `${years} ${years === 1 ? 'AÑO' : 'AÑOS'}`;
+    const textoMesesDias = `${months} ${months === 1 ? 'mes' : 'meses'} y ${days} ${days === 1 ? 'día' : 'días'}`;
+    const fechaIngreso = rawDate.toLocaleDateString('es-BO', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+
+    return { years, months, days, textoAnio, textoMesesDias, fechaIngreso };
+  };
+
+  const antiguedad = getAntiguedadDetallada(equipo.fecha_ingreso);
+
   const handleDownloadPdf = async () => {
+    const filename = `Acta-Asignacion-${equipo.numero_etiqueta}.pdf`;
     try {
       setIsPdfLoading(true);
-      const filename = `Acta-Asignacion-${equipo.numero_etiqueta}.pdf`;
+      // Si el PDF real ya fue generado en memoria (en el visor), se descarga directamente
+      if (pdfBlobUrl) {
+        downloadPdfBlob(pdfBlobUrl, filename);
+        showToast.success('PDF del Acta de Asignación descargado exitosamente');
+        return;
+      }
+
+      // Si no, se captura directamente el elemento en tamaño Carta
       await downloadElementAsPdf('printable-acta-asignacion', filename, {
         title: `Acta de Asignación ${equipo.numero_etiqueta}`,
-        scale: 2,
+        format: 'letter',
+        scale: 2.5,
       });
       showToast.success('PDF del Acta de Asignación descargado exitosamente');
     } catch (err) {
@@ -50,52 +156,97 @@ export function AsignacionPrintModal({
     }
   };
 
-  const handlePreviewPdf = async () => {
+  const handleViewPdfReal = async () => {
     try {
+      if (pdfBlobUrl) {
+        setViewMode('pdf');
+        return;
+      }
+
       setIsPdfLoading(true);
-      await openElementPdfPreview('printable-acta-asignacion', {
-        title: `Acta de Asignación ${equipo.numero_etiqueta}`,
-        scale: 2,
+      const url = await generateElementPdfBlobUrl('printable-acta-asignacion', {
+        title: `Acta-Asignacion-${equipo.numero_etiqueta}`,
+        format: 'letter',
+        scale: 2.5,
       });
+      setPdfBlobUrl(url);
+      setViewMode('pdf');
+      showToast.success('Visor de PDF real cargado en tamaño Carta');
     } catch (err) {
-      showToast.error('No se pudo abrir la vista previa del PDF');
+      showToast.error('No se pudo generar el PDF para previsualización');
       console.error(err);
     } finally {
       setIsPdfLoading(false);
     }
   };
 
-  const handleBrowserPrint = () => {
-    window.print();
-  };
+  const handleOpenPdfNewTab = async () => {
+    try {
+      setIsPdfLoading(true);
+      if (pdfBlobUrl) {
+        window.open(pdfBlobUrl, '_blank');
+        return;
+      }
 
-  const institucion = config.institucion;
+      const url = await generateElementPdfBlobUrl('printable-acta-asignacion', {
+        title: `Acta de Asignación ${equipo.numero_etiqueta}`,
+        format: 'letter',
+        scale: 2.5,
+      });
+      setPdfBlobUrl(url);
+      window.open(url, '_blank');
+    } catch (err) {
+      showToast.error('No se pudo abrir el archivo PDF');
+      console.error(err);
+    } finally {
+      setIsPdfLoading(false);
+    }
+  };
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Acta Oficial de Asignación y Entrega"
-      size="xl"
+      title="Acta Oficial de Asignación y Entrega de Activo TI"
+      size="2xl"
     >
-      <div className="space-y-4">
-        {/* Barra superior de acciones para PDF e Impresión */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700/80 print:hidden">
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Documento oficial de asignación y custodia de equipo TI.</span>
+      <div className="space-y-3">
+        {/* Barra superior fija de controles para PDF Real */}
+        <div className="flex items-center justify-between gap-2 p-2 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80">
+          {/* Selector de Modo: Vista Documento vs Visor PDF */}
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
+            <Button
+              type="button"
+              variant={viewMode === 'document' ? 'primary' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('document')}
+              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+            >
+              Vista Documento
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === 'pdf' ? 'primary' : 'ghost'}
+              size="sm"
+              onClick={handleViewPdfReal}
+              isLoading={isPdfLoading && viewMode !== 'pdf'}
+              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+            >
+              Visor PDF Real
+            </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Botones de Acción PDF Real */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
               size="sm"
               leftIcon={<Eye className="w-3.5 h-3.5" />}
-              onClick={handlePreviewPdf}
+              onClick={handleOpenPdfNewTab}
               isLoading={isPdfLoading}
-              title="Abrir PDF en nueva pestaña"
+              title="Abrir archivo PDF real en pestaña"
             >
-              Ver PDF
+              Abrir PDF
             </Button>
 
             <Button
@@ -104,170 +255,470 @@ export function AsignacionPrintModal({
               leftIcon={<Download className="w-3.5 h-3.5" />}
               onClick={handleDownloadPdf}
               isLoading={isPdfLoading}
-              title="Descargar Acta en formato PDF"
+              title="Descargar archivo PDF al disco"
             >
               Descargar PDF
             </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<Printer className="w-3.5 h-3.5" />}
-              onClick={handleBrowserPrint}
-              title="Imprimir usando diálogo de impresora"
-            >
-              Imprimir
-            </Button>
           </div>
         </div>
 
-        {/* Hoja de impresión formal */}
-        <div
-          id="printable-acta-asignacion"
-          className="bg-white text-slate-900 p-8 border border-slate-200 rounded-xl shadow-xs space-y-6 text-xs font-sans print:border-none print:shadow-none print:p-0 print:m-0"
-        >
-          {/* Membrete Oficial */}
-          <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-lg bg-blue-700 text-white font-black text-2xl flex items-center justify-center shrink-0 shadow-xs">
-                A
+        {/* ══════════════════════════════════════════════════════════════
+            SOLO SE MUESTRA UNA VISTA A LA VEZ: NUNCA DUPLICADAS
+           ══════════════════════════════════════════════════════════════ */}
+        {viewMode === 'pdf' ? (
+          /* Visor PDF Real: se muestra EXCLUSIVAMENTE cuando viewMode === 'pdf' */
+          <div className="w-full h-[75vh] rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 shadow-inner bg-slate-900">
+            {pdfBlobUrl ? (
+              <iframe
+                src={pdfBlobUrl}
+                title="Visor PDF Real"
+                className="w-full h-full border-0"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-slate-300 gap-2">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-500" />
+                <span className="text-xs font-semibold">Generando Visor PDF Real...</span>
               </div>
-              <div>
-                <h2 className="text-base font-bold uppercase tracking-wide text-slate-900 leading-tight">
-                  {institucion.nombre}
-                </h2>
-                <p className="text-[11px] text-slate-600 font-medium">
-                  {institucion.departamento}
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  {institucion.subtitulo}
-                </p>
+            )}
+          </div>
+        ) : (
+          /* ══════════════════════════════════════════════════════════════
+              HOJA BLANCA FORMAL DEL DOCUMENTO EN TAMAÑO CARTA (LETTER)
+              Dimensionada a 800px × 1035px (proporción 1:1.294 de Carta)
+              Con flex-col justify-between para cubrir toda la hoja Carta
+             ══════════════════════════════════════════════════════════════ */
+          <div
+            id="printable-acta-asignacion"
+            className="bg-white text-slate-900 p-6 sm:p-7 border border-slate-200 rounded-xl shadow-xs text-xs font-sans print:border-none print:shadow-none print:p-0 print:m-0 w-full max-w-[800px] mx-auto min-h-[1035px] flex flex-col justify-between"
+          >
+            {/* SECCIÓN SUPERIOR Y CENTRAL DEL DOCUMENTO */}
+            <div className="space-y-3">
+              {/* 1. MEMBRETE OFICIAL Y RECUADRO DE CONTROL */}
+              <div className="flex items-center justify-between gap-4">
+                {/* Logotipo y Título de Departamento */}
+                <div className="flex items-center gap-3">
+                  {institucion.logoInformes || institucion.logoSistema ? (
+                    <div className="h-12 max-w-[140px] flex items-center justify-center shrink-0">
+                      <img
+                        crossOrigin="anonymous"
+                        src={institucion.logoInformes || institucion.logoSistema || ''}
+                        alt={institucion.nombre}
+                        className="max-h-12 max-w-[140px] object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0d2a4a] to-cyan-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-xs">
+                        D
+                      </div>
+                      <div>
+                        <h2 className="text-base font-black tracking-tight text-[#0d2a4a] leading-tight">
+                          Diaconía
+                        </h2>
+                        <p className="text-[10px] text-cyan-700 font-semibold tracking-wide">
+                          Servimos con propósito
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="h-9 w-[1.5px] bg-slate-300 mx-1 hidden sm:block" />
+
+                  <div className="flex flex-col justify-center">
+                    <span className="text-xs font-bold text-slate-800 leading-tight">
+                      {institucion.departamento || 'Departamento de Tecnologías de la Información'}
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium">
+                      {institucion.nombre}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Recuadro de Metadatos Dividido en Dos Partes */}
+                <div className="bg-slate-100/90 border border-slate-200/90 rounded-xl p-2.5 flex items-center gap-3.5 shrink-0 shadow-2xs">
+                  {/* Parte 1: Código en números grandes y Fecha en tamaño estándar */}
+                  <div className="pr-3.5 border-r border-slate-300 space-y-0.5">
+                    <div>
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
+                        Código de Acta
+                      </span>
+                      <span className="text-sm sm:text-base font-black font-mono text-[#0d2a4a] tracking-tight block leading-tight">
+                        TI-ASS-{equipo.numero_etiqueta}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 pt-0.5 text-[11px] text-slate-700">
+                      <div>
+                        <span className="font-bold text-slate-900">Fecha:</span>{' '}
+                        <span className="text-slate-700">{currentDateFormatted}</span>
+                      </div>
+                      <span className="text-slate-300">•</span>
+                      <div>
+                        <span className="font-bold text-slate-900">Versión:</span>{' '}
+                        <span className="text-slate-600">1.0</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Parte 2: El año en número grande y abajo en números/letras pequeñas los meses y días */}
+                  <div className="pl-0.5 text-center sm:text-left min-w-[105px]">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
+                      Antigüedad
+                    </span>
+                    <div className="flex items-baseline gap-1 my-0.5 justify-center sm:justify-start">
+                      <span className="text-2xl font-black text-[#0d2a4a] leading-none">
+                        {antiguedad.years}
+                      </span>
+                      <span className="text-xs font-black text-slate-700 tracking-wide uppercase">
+                        {antiguedad.years === 1 ? 'AÑO' : 'AÑOS'}
+                      </span>
+                    </div>
+                    <span className="text-[9px] font-bold text-slate-500 block leading-tight">
+                      {antiguedad.textoMesesDias}
+                    </span>
+                  </div>
+                </div>
               </div>
+
+              {/* 2. BARRA DE TÍTULO PRINCIPAL (Navy con Acento Cian) */}
+              <div className="pt-0.5">
+                <div className="bg-[#0d2a4a] text-white py-1.5 px-4 rounded-lg text-center shadow-2xs">
+                  <h1 className="text-sm font-black uppercase tracking-wider text-white">
+                    ACTA DE ASIGNACIÓN Y ENTREGA DE ACTIVO TI
+                  </h1>
+                </div>
+                <div className="h-1 bg-cyan-600 rounded-full w-full mt-1.5" />
+              </div>
+
+              {/* 3. TARJETA: DATOS DEL FUNCIONARIO CON ICONOS Y DETALLES */}
+              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
+                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
+                  <User className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Datos del Funcionario (Custodio)</span>
+                </div>
+                <div className="p-2.5 grid grid-cols-3 gap-x-3 text-xs divide-x divide-slate-200">
+                  {/* Columna 1: Identificación Personal y Cargo */}
+                  <div className="space-y-1.5 pr-2">
+                    <div className="flex items-start gap-1.5">
+                      <User className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Funcionario:
+                        </span>
+                        <span className="text-slate-900 font-bold text-xs">
+                          {equipo.funcionario?.nombre || 'Custodio no asignado'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Cargo:
+                        </span>
+                        <span className="text-slate-700 text-xs font-semibold">
+                          {equipo.funcionario?.cargo?.nombre || 'Personal Institucional'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Columna 2: Ubicación Institucional */}
+                  <div className="space-y-1.5 px-3">
+                    <div className="flex items-start gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Sucursal:
+                        </span>
+                        <span className="text-slate-700 text-xs font-medium">
+                          {equipo.funcionario?.agencia?.sucursal?.nombre || 'Sede Central'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Agencia / Área:
+                        </span>
+                        <span className="text-slate-700 text-xs font-medium">
+                          {equipo.funcionario?.agencia?.nombre || 'Sede Operativa'}
+                          {equipo.funcionario?.departamento_area ? ` · ${equipo.funcionario.departamento_area}` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Columna 3: Medios de Contacto */}
+                  <div className="space-y-1.5 pl-3">
+                    <div className="flex items-start gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Teléfono / Celular:
+                        </span>
+                        <span className="text-slate-700 text-xs font-medium font-mono">
+                          {equipo.funcionario?.telefono || 'No registrado'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
+                          Correo Corporativo:
+                        </span>
+                        <span className="text-slate-700 text-xs font-medium truncate block max-w-[190px]">
+                          {equipo.funcionario?.correo || 'No registrado'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. TARJETA: INFORMACIÓN DEL ACTIVO CON ESTRUCTURA DE 3 BLOQUES */}
+              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
+                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
+                  <Laptop className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Información del Activo TI</span>
+                </div>
+
+                <div className="p-3 grid grid-cols-12 gap-3 items-center">
+                  {/* Bloque 1: Código de Activo y Serial */}
+                  <div className="col-span-5 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        Código de Activo:
+                      </span>
+                      <span className="text-sm font-black font-mono text-blue-700 tracking-tight block">
+                        {equipo.numero_etiqueta}
+                      </span>
+                    </div>
+
+                    <div className="border-t border-slate-200 pt-1.5 flex flex-row items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                          <Hash className="w-3 h-3 text-slate-400" />
+                          N.° de Serie:
+                        </span>
+                        <span className="text-xs font-mono font-semibold text-slate-800">
+                          {equipo.numero_serie || 'Sin número de serie'}
+                        </span>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Incorporación:
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-700">
+                          {antiguedad.fechaIngreso}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bloque 2: Tipo de Equipo, Marca y Modelo */}
+                  <div className="col-span-4 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                        <Laptop className="w-3 h-3 text-cyan-700" />
+                        Tipo de Equipo:
+                      </span>
+                      <span className="text-xs font-bold text-slate-900 block">
+                        {equipo.tipo_equipo?.nombre || 'Equipo Informático'}
+                      </span>
+                    </div>
+
+                    <div className="border-t border-slate-200 pt-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                        <Cpu className="w-3 h-3 text-cyan-700" />
+                        Marca y Modelo:
+                      </span>
+                      <span className="text-xs font-semibold text-slate-800 block">
+                        {equipo.marca?.nombre} · {equipo.modelo?.nombre}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bloque 3: Fotografía / Ilustración del Equipo */}
+                  <div className="col-span-3 flex flex-col items-center justify-center">
+                    {equipo.imagen ? (
+                      <div className="border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex flex-col items-center">
+                        <img
+                          crossOrigin="anonymous"
+                          src={equipo.imagen}
+                          alt={equipo.numero_etiqueta}
+                          className="h-16 w-24 object-contain rounded"
+                        />
+                        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
+                          Fotografía de Activo
+                        </span>
+                      </div>
+                    ) : equipo.marca?.imagen ? (
+                      <div className="border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex flex-col items-center">
+                        <img
+                          crossOrigin="anonymous"
+                          src={equipo.marca.imagen}
+                          alt={equipo.marca.nombre}
+                          className="h-16 w-24 object-contain rounded"
+                        />
+                        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
+                          Ilustración de Marca
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="h-18 w-24 rounded-lg border border-slate-200 bg-slate-50 flex flex-col items-center justify-center p-1.5 shadow-2xs text-center">
+                        <Laptop className="w-7 h-7 text-[#0d2a4a] opacity-80" />
+                        <span className="text-[8.5px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
+                          Activo TI
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. TARJETA: OBSERVACIONES (Conservada) */}
+              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
+                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
+                  <FileText className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Observaciones</span>
+                </div>
+                <div className="p-2.5 text-xs text-slate-700 leading-relaxed min-h-[42px]">
+                  {equipo.observaciones?.trim() ||
+                    'Se entrega equipo en óptimas condiciones físicas y operativas, con accesorios requeridos para sus funciones institucionales.'}
+                </div>
+              </div>
+
+              {/* 6. DECLARACIÓN DE COMPROMISO Y CUSTODIA */}
+              <p className="text-[10px] text-slate-600 text-center leading-relaxed px-4 pt-1">
+                Por medio de la presente, se hace constar la entrega del activo detallado anteriormente, comprometiéndose el funcionario a su buen uso, cuidado y devolución al finalizar su relación laboral o cuando la institución lo solicite.
+              </p>
             </div>
-            <div className="text-right">
-              <span className="inline-block px-2.5 py-1 bg-slate-100 font-mono font-bold text-xs rounded border border-slate-300">
-                ACTA #{equipo.numero_etiqueta}
-              </span>
-              <p className="text-[10px] text-slate-500 mt-1 font-medium">Fecha: {currentDate}</p>
+
+            {/* SECCIÓN INFERIOR ANCLADA: FIRMAS CONFIGURADAS Y PIE DE PÁGINA */}
+            <div className="space-y-3 pt-3">
+              {/* 7. CUADRO DE FIRMAS DINÁMICAS (100% Desde Configuración del Sistema) */}
+              {(() => {
+                const firmas =
+                  config.firmasAsignaciones && config.firmasAsignaciones.length > 0
+                    ? config.firmasAsignaciones
+                    : DEFAULT_CONFIG.firmasAsignaciones;
+
+                // Retorna las columnas exactas según la cantidad de firmas configuradas
+                const getGridColsClass = (count: number) => {
+                  switch (count) {
+                    case 1:
+                      return 'grid-cols-1 max-w-xs mx-auto';
+                    case 2:
+                      return 'grid-cols-2 max-w-lg mx-auto';
+                    case 3:
+                      return 'grid-cols-3';
+                    case 4:
+                      return 'grid-cols-4';
+                    case 5:
+                      return 'grid-cols-5';
+                    case 6:
+                      return 'grid-cols-6';
+                    default:
+                      return 'grid-cols-4';
+                  }
+                };
+
+                return (
+                  <div className={`grid ${getGridColsClass(firmas.length)} gap-2.5 pt-1 w-full`}>
+                    {firmas.map((firma, idx) => {
+                      const cargoLower = (firma.cargo || '').toLowerCase();
+                      const aclaracionLower = (firma.aclaracion || '').toLowerCase();
+
+                      // Identificar si la firma configurada corresponde al funcionario custodio / receptor
+                      const esCustodio =
+                        cargoLower.includes('custodio') ||
+                        cargoLower.includes('recibe') ||
+                        cargoLower.includes('recepci') ||
+                        aclaracionLower.includes('recibe') ||
+                        aclaracionLower.includes('custodio');
+
+                      // Si el usuario configuró un nombre específico en Configuración, se respeta estrictamente.
+                      // Si no puso nombre en Configuración y es la firma del custodio, toma el funcionario asignado.
+                      // Si no puso nombre y es otra firma, deja el espacio limpio para firma y sello físico.
+                      let displayName = firma.nombre?.trim() || '';
+                      if (!displayName && esCustodio) {
+                        displayName = equipo.funcionario?.nombre || '';
+                      }
+
+                      return (
+                        <div
+                          key={firma.id || idx}
+                          className="bg-slate-50/70 border border-slate-200 rounded-lg p-2 text-center flex flex-col justify-between min-h-[135px] shadow-2xs"
+                        >
+                          {/* Espacio limpio y amplio para estampar sello físico y firma manuscrita */}
+                          <div className="h-20 w-full" />
+
+                          {/* Línea de rúbrica y datos del firmante configurado */}
+                          <div>
+                            <div className="border-t border-slate-400 w-4/5 mx-auto mb-1" />
+                            <span className="font-bold text-slate-900 text-[11px] block leading-tight min-h-[14px]">
+                              {displayName || '\u00A0'}
+                            </span>
+                            {/* El cargo configurado en Configuración se respeta estrictamente */}
+                            <span className="text-[9.5px] text-slate-600 block font-medium leading-tight">
+                              {firma.cargo}
+                            </span>
+                            {firma.aclaracion && (
+                              <span className="text-[9px] text-cyan-800 block font-bold uppercase tracking-wider mt-0.5">
+                                {firma.aclaracion}
+                              </span>
+                            )}
+                            {firma.dependencia && (
+                              <span className="text-[8.5px] text-slate-400 block font-medium">
+                                {firma.dependencia}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {/* 8. PIE DE PÁGINA CORPORATIVO (Fila Horizontal Continua) */}
+              <div className="pt-2">
+                <div className="h-1 bg-cyan-600 rounded-full w-full mb-2" />
+                <div className="flex flex-row items-center justify-between text-[10px] text-slate-600 gap-2 w-full pt-0.5">
+                  <div className="flex items-center gap-1.5 font-medium shrink-0">
+                    <MapPin className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
+                    <span>
+                      {institucion.nombre} · {institucion.ciudad || 'Bolivia'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 font-medium shrink-0">
+                    <Globe className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
+                    <span>www.diaconia.org.bo</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 font-medium shrink-0">
+                    <Phone className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
+                    <span>(503) 2222-0000</span>
+                  </div>
+
+                  <div className="font-bold text-slate-800 text-[10px] shrink-0">
+                    Página 1 de 1
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
+        )}
 
-          <div className="text-center space-y-1">
-            <h1 className="text-sm font-black uppercase tracking-wider text-slate-900">
-              Acta de Asignación y Compromiso de Custodia de Activo TI
-            </h1>
-            <p className="text-[11px] text-slate-600 max-w-xl mx-auto leading-tight">
-              Por medio del presente documento, se hace entrega formal del activo informático detallado a continuación para el cumplimiento estricto de funciones laborales.
-            </p>
-          </div>
-
-          {/* 1. Datos del Custodio / Funcionario */}
-          <div className="space-y-2">
-            <div className="bg-slate-100 px-3 py-1 font-bold text-slate-800 text-[11px] uppercase tracking-wide rounded">
-              1. Datos del Funcionario Responsable
-            </div>
-            <div className="grid grid-cols-2 gap-3 px-2">
-              <div>
-                <span className="text-slate-500 block text-[10px]">Nombre Completo:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.funcionario?.nombre || 'Custodio no asignado / En Almacén'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Cargo / Área:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.funcionario?.departamento_area || 'Área General'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Agencia / Sucursal:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.funcionario?.agencia?.nombre || 'Sede Central'} (
-                  {equipo.funcionario?.agencia?.sucursal?.nombre || 'Bolivia'})
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Teléfono / Contacto:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.funcionario?.telefono || equipo.funcionario?.correo || 'Registrado en RRHH'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Datos del Equipo TI */}
-          <div className="space-y-2">
-            <div className="bg-slate-100 px-3 py-1 font-bold text-slate-800 text-[11px] uppercase tracking-wide rounded">
-              2. Especificaciones del Activo TI Asignado
-            </div>
-            <div className="grid grid-cols-3 gap-3 px-2">
-              <div>
-                <span className="text-slate-500 block text-[10px]">Código de Activo / Etiqueta:</span>
-                <span className="font-mono font-bold text-blue-700 text-xs">
-                  {equipo.numero_etiqueta}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Tipo de Equipo:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.tipo_equipo?.nombre}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Marca y Modelo:</span>
-                <span className="font-semibold text-slate-800 text-xs">
-                  {equipo.marca?.nombre} {equipo.modelo?.nombre}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Número de Serie:</span>
-                <span className="font-mono text-slate-700 text-xs">
-                  {equipo.numero_serie || 'S/N'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Estado Operativo:</span>
-                <span className="font-semibold text-emerald-700 uppercase text-xs">
-                  {equipo.estado_operativo}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Fecha de Asignación:</span>
-                <span className="font-semibold text-slate-800 text-xs">{currentDate}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Términos y Compromisos */}
-          <div className="space-y-1.5 p-3 bg-slate-50 rounded-lg border border-slate-200 text-[10px] text-slate-600 leading-relaxed">
-            <p className="font-bold text-slate-700">Términos de Custodia y Responsabilidad:</p>
-            <ul className="list-disc pl-4 space-y-0.5">
-              <li>El activo es propiedad exclusiva de {institucion.nombre} y está destinado únicamente a labores institucionales.</li>
-              <li>El custodio se compromete al cuidado adecuado, no manipulación interna de hardware y reporte inmediato de fallas o incidencias técnicas.</li>
-              <li>En caso de reasignación, desvinculación o traslado de agencia, el equipo debe ser formalmente devuelto a la Unidad de TI.</li>
-            </ul>
-          </div>
-
-          {/* Firmas */}
-          <div className="grid grid-cols-2 gap-12 pt-10 px-4">
-            <div className="text-center border-t border-slate-400 pt-2">
-              <span className="font-bold block text-slate-800 text-xs">Entrega Conforme:</span>
-              <span className="text-[11px] text-slate-500">{institucion.departamento}</span>
-              <span className="text-[10px] text-slate-400 block">Firma y Sello</span>
-            </div>
-
-            <div className="text-center border-t border-slate-400 pt-2">
-              <span className="font-bold block text-slate-800 text-xs">
-                {equipo.funcionario?.nombre || 'Recepción Conforme'}
-              </span>
-              <span className="text-[11px] text-slate-500">Custodio Responsable</span>
-              <span className="text-[10px] text-slate-400 block">Firma y C.I.</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex justify-end pt-2 print:hidden">
+        {/* Botón de cierre en pantalla */}
+        <div className="flex justify-end pt-1 print:hidden">
           <Button variant="outline" size="sm" onClick={onClose}>
             Cerrar
           </Button>

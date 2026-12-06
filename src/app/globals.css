@@ -2,6 +2,35 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  /* Geometría Enterprise (DESIGN (1).md): 4px para controles, 6px para contenedores */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.375rem;
+  --radius-3xl: 0.5rem;
+
+  /* Paleta Primaria Microsoft 365 / Fluent Enterprise */
+  --color-blue-50: #eff6fc;
+  --color-blue-100: #deecf9;
+  --color-blue-200: #c7e0f4;
+  --color-blue-500: #0078d4;
+  --color-blue-600: #0078d4;
+  --color-blue-700: #005faa;
+
+  /* Capas de Superficie Neutrales (Fluent Gray Ramp) */
+  --color-slate-50: #faf9f8;
+  --color-slate-100: #f3f2f1;
+  --color-slate-200: #edebe9;
+  --color-slate-300: #c0c7d4;
+  --color-slate-500: #605e5c;
+  --color-slate-600: #404752;
+  --color-slate-800: #2f3130;
+  --color-slate-900: #1f2120;
+  --color-slate-950: #141515;
+}
+
 /* Transición suave global de colores al cambiar de tema */
 * {
   transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;

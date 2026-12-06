@@ -1,10 +1,10 @@
 // src/frontend/components/modules/equipos/EquiposPage.tsx
 // Vista contenedora principal del módulo de Equipos e Inventario TI
-// Skill: react-modernization
+// Skill: react-modernization, enterprise-ui-design
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { EquiposMetrics } from './EquiposMetrics';
 import { EquiposFilters } from './EquiposFilters';
 import { EquiposTable } from './EquiposTable';
@@ -14,20 +14,44 @@ import { MarcasTab } from './MarcasTab';
 import { TiposEquipoTab } from './TiposEquipoTab';
 import { ModelosTab } from './ModelosTab';
 import { Breadcrumbs, Button, Tabs } from '@/frontend/components/ui';
-import { Plus, Laptop, Layers, Cpu } from 'lucide-react';
+import { Plus, Laptop, Layers, Cpu, EyeOff, BarChart3 } from 'lucide-react';
 import type { EquipoWithRelations } from '@/types/equipo.types';
 
 export function EquiposPage() {
   const [activeTab, setActiveTab] = useState('equipos');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCreateMarcaOpen, setIsCreateMarcaOpen] = useState(false);
+  const [isCreateTipoOpen, setIsCreateTipoOpen] = useState(false);
+  const [isCreateModeloOpen, setIsCreateModeloOpen] = useState(false);
   const [editingEquipo, setEditingEquipo] = useState<EquipoWithRelations | null>(null);
+  const [showMetrics, setShowMetrics] = useState<boolean>(false);
+
+  // Sincronizar estado inicial persistente de métricas desde localStorage (Skill: persistent-table-state)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('arkora_metrics_visible_equipos');
+      if (saved !== null) {
+        setShowMetrics(saved === 'true');
+      }
+    }
+  }, []);
+
+  const handleToggleMetrics = () => {
+    setShowMetrics((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('arkora_metrics_visible_equipos', String(next));
+      }
+      return next;
+    });
+  };
 
   // Filtros de Equipos
-  const [search, setSearch] = useState('');
-  const [marcaFilter, setMarcaFilter] = useState('');
-  const [tipoFilter, setTipoFilter] = useState('');
-  const [modeloFilter, setModeloFilter] = useState('');
-  const [estadoFilter, setEstadoFilter] = useState('');
+  const [search, setSearch] = useUseStateString('');
+  const [marcaFilter, setMarcaFilter] = useUseStateString('');
+  const [tipoFilter, setTipoFilter] = useUseStateString('');
+  const [modeloFilter, setModeloFilter] = useUseStateString('');
+  const [estadoFilter, setEstadoFilter] = useUseStateString('');
 
   const handleResetFilters = () => {
     setSearch('');
@@ -45,33 +69,88 @@ export function EquiposPage() {
   ];
 
   return (
-    <div className="space-y-3">
-      {/* Fila superior compacta: Breadcrumbs + Botón de Acción Principal */}
+    <div className="space-y-2.5">
+      {/* Fila superior compacta: Breadcrumbs + Botones de Acción y Toggle Métricas */}
       <div className="flex flex-row items-center justify-between gap-4">
         <Breadcrumbs items={[{ label: 'Equipos' }]} />
 
-        {activeTab === 'equipos' && (
+        <div className="flex items-center gap-2">
+          {/* Botón para Ocultar / Mostrar Métricas */}
           <Button
-            id="btn-new-equipo"
-            variant="primary"
+            id="btn-toggle-metrics-equipos"
+            variant="outline"
             size="sm"
-            leftIcon={<Plus className="w-4 h-4" />}
-            onClick={() => setIsCreateOpen(true)}
+            leftIcon={
+              showMetrics ? (
+                <EyeOff className="w-3.5 h-3.5 text-[#605e5c]" />
+              ) : (
+                <BarChart3 className="w-3.5 h-3.5 text-[#0078d4]" />
+              )
+            }
+            onClick={handleToggleMetrics}
           >
-            Nuevo Equipo
+            {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
-        )}
+
+          {activeTab === 'equipos' && (
+            <Button
+              id="btn-new-equipo"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateOpen(true)}
+            >
+              Nuevo Equipo
+            </Button>
+          )}
+
+          {activeTab === 'marcas' && (
+            <Button
+              id="btn-new-marca"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateMarcaOpen(true)}
+            >
+              Nueva Marca
+            </Button>
+          )}
+
+          {activeTab === 'tipos' && (
+            <Button
+              id="btn-new-tipo"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateTipoOpen(true)}
+            >
+              Nuevo Tipo
+            </Button>
+          )}
+
+          {activeTab === 'modelos' && (
+            <Button
+              id="btn-new-modelo"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateModeloOpen(true)}
+            >
+              Nuevo Modelo
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Métricas del módulo con gráficos visuales */}
-      <EquiposMetrics />
+      {/* Métricas del módulo con gráficos visuales (condicional) */}
+      {showMetrics && <EquiposMetrics />}
 
       {/* Navegación por pestañas dentro del panel del módulo */}
       <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
       {/* Pestaña 1: Equipos */}
       {activeTab === 'equipos' && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           <EquiposFilters
             search={search}
             onSearchChange={setSearch}
@@ -97,13 +176,28 @@ export function EquiposPage() {
       )}
 
       {/* Pestaña 2: Marcas */}
-      {activeTab === 'marcas' && <MarcasTab />}
+      {activeTab === 'marcas' && (
+        <MarcasTab
+          isCreateOpen={isCreateMarcaOpen}
+          onResetCreate={() => setIsCreateMarcaOpen(false)}
+        />
+      )}
 
       {/* Pestaña 3: Tipos de Equipo */}
-      {activeTab === 'tipos' && <TiposEquipoTab />}
+      {activeTab === 'tipos' && (
+        <TiposEquipoTab
+          isCreateOpen={isCreateTipoOpen}
+          onResetCreate={() => setIsCreateTipoOpen(false)}
+        />
+      )}
 
       {/* Pestaña 4: Modelos */}
-      {activeTab === 'modelos' && <ModelosTab />}
+      {activeTab === 'modelos' && (
+        <ModelosTab
+          isCreateOpen={isCreateModeloOpen}
+          onResetCreate={() => setIsCreateModeloOpen(false)}
+        />
+      )}
 
       {/* Modal de Creación */}
       <EquipoCreateModal
@@ -119,4 +213,8 @@ export function EquiposPage() {
       />
     </div>
   );
+}
+
+function useUseStateString(initial: string) {
+  return useState<string>(initial);
 }

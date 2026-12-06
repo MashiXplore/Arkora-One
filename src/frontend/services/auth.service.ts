@@ -1,10 +1,10 @@
 // src/frontend/services/auth.service.ts
-// Servicio frontend para operaciones de Autenticación
+// Servicio frontend para operaciones de Autenticación y Perfil de Sesión
 // Skill: typescript-pro, react-modernization
 
 import type { ApiResponse } from '@/types/api.types';
-import type { AuthSession } from '@/types/user.types';
-import type { LoginInput } from '@/backend/validators/user.validator';
+import type { AuthSession, UserDTO } from '@/types/user.types';
+import type { LoginInput, UpdateMeInput } from '@/backend/validators/user.validator';
 
 export const authService = {
   /** Inicia sesión */
@@ -35,5 +35,15 @@ export const authService = {
     const json: ApiResponse<AuthSession> = await res.json();
     if (!json.success) return null;
     return json.data;
+  },
+
+  /** Actualiza el perfil o contraseña del usuario autenticado */
+  async updateMe(data: UpdateMeInput): Promise<ApiResponse<UserDTO>> {
+    const res = await fetch('/api/v1/auth/me', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
   },
 };

@@ -50,8 +50,11 @@ async function main() {
     { name: 'Usuarios', slug: 'users', description: 'Gestión de usuarios y roles' },
     { name: 'Inventario', slug: 'inventory', description: 'Gestión de equipos informáticos' },
     { name: 'Asignaciones', slug: 'assignments', description: 'Asignación de equipos a personal' },
-    { name: 'Incidencias', slug: 'incidents', description: 'Reporte y seguimiento de fallas' },
+    { name: 'Incidencias', slug: 'incidents', description: 'Reporte, seguimiento de fallas e histórico integral de equipos' },
     { name: 'Órdenes de Servicio', slug: 'work-orders', description: 'Mantenimientos preventivos y correctivos' },
+    { name: 'Bitácora Técnica', slug: 'bitacora', description: 'Registro de movimientos internos, laboratorio, préstamos y trasvases de hardware' },
+    { name: 'Visitas a Agencias', slug: 'visitas', description: 'Registro de visitas técnicas a agencias e informes PDF' },
+    { name: 'App Móvil', slug: 'app-movil', description: 'Administración de versiones APK, descargas QR y dispositivos Android' },
   ];
 
   for (const mod of modules) {

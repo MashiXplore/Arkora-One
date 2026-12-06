@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { ordenService } from '@/backend/services/orden.service';
 import { updateOrdenSchema } from '@/backend/validators/orden.validator';
 
@@ -14,12 +15,8 @@ interface RouteParams {
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'work-orders', 'read');
+    if (denied) return denied;
 
     const { id } = await params;
     const orden = await ordenService.getOrdenById(Number(id));
@@ -47,12 +44,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'work-orders', 'update');
+    if (denied) return denied;
 
     const { id } = await params;
     const body = await request.json();
@@ -96,12 +89,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'work-orders', 'delete');
+    if (denied) return denied;
 
     const { id } = await params;
     await ordenService.deleteOrden(Number(id));

@@ -189,6 +189,8 @@ export const equipoRepository = {
       totalModelos,
       tipos,
       marcas,
+      equiposAsignados,
+      totalFuncionarios,
     ] = await Promise.all([
       prisma.equipo.count(),
       prisma.equipo.count({ where: { estado_operativo: 'operativo' } }),
@@ -207,6 +209,11 @@ export const equipoRepository = {
           _count: {
             select: { equipos: true },
           },
+          equipos: {
+            select: {
+              funcionario_id: true,
+            },
+          },
         },
       }),
       prisma.marca.findMany({
@@ -218,19 +225,60 @@ export const equipoRepository = {
           },
         },
       }),
+      prisma.equipo.findMany({
+        where: { funcionario_id: { not: null } },
+        select: {
+          funcionario_id: true,
+          funcionario: {
+            select: {
+              agencia: {
+                select: {
+                  nombre: true,
+                  sucursal: { select: { nombre: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      prisma.funcionario.count({ where: { estado: true } }),
     ]);
 
-    const byTipo = tipos.map((t) => ({
-      id: t.id,
-      name: t.nombre,
-      count: t._count.equipos,
-    }));
+    const byTipo = tipos.map((t) => {
+      const asignadosCount = t.equipos.filter((e) => e.funcionario_id !== null).length;
+      return {
+        id: t.id,
+        name: t.nombre,
+        count: t._count.equipos,
+        asignados: asignadosCount,
+        disponibles: Math.max(0, t._count.equipos - asignadosCount),
+      };
+    });
 
     const byMarca = marcas.map((m) => ({
       id: m.id,
       name: m.nombre,
       count: m._count.equipos,
     }));
+
+    // Agregación de agencias y custodios en memoria de backend
+    const custodiosSet = new Set<number>();
+    const agencyMap = new Map<string, { count: number; sucursal?: string }>();
+
+    equiposAsignados.forEach((e) => {
+      if (e.funcionario_id) custodiosSet.add(e.funcionario_id);
+      if (e.funcionario?.agencia?.nombre) {
+        const name = e.funcionario.agencia.nombre;
+        const sucursal = e.funcionario.agencia.sucursal?.nombre;
+        const cur = agencyMap.get(name) || { count: 0, sucursal };
+        cur.count += 1;
+        agencyMap.set(name, cur);
+      }
+    });
+
+    const byAgencia = Array.from(agencyMap.entries())
+      .map(([name, val]) => ({ name, count: val.count, sucursal: val.sucursal }))
+      .sort((a, b) => b.count - a.count);
 
     return {
       total,
@@ -245,6 +293,9 @@ export const equipoRepository = {
       totalModelos,
       byTipo,
       byMarca,
+      byAgencia,
+      totalCustodios: custodiosSet.size,
+      totalFuncionarios,
     };
   },
 
@@ -295,11 +346,32 @@ export const equipoRepository = {
   // ─── TIPOS DE EQUIPO ─────────────────────────────────────────────────────────
 
   async getTiposEquipo(marcaId?: number) {
+    let whereClause: Prisma.TipoEquipoWhereInput | undefined = undefined;
+    if (marcaId) {
+      whereClause = {
+        OR: [
+          { marcas_asociadas: { some: { marcaId } } },
+          { marcaId },
+          {
+            AND: [
+              { marcaId: null },
+              { marcas_asociadas: { none: {} } },
+            ],
+          },
+        ],
+      };
+    }
+
     return prisma.tipoEquipo.findMany({
-      where: marcaId ? { marcaId } : undefined,
+      where: whereClause,
       orderBy: { nombre: 'asc' },
       include: {
         marca: true,
+        marcas_asociadas: {
+          include: {
+            marca: true,
+          },
+        },
         _count: {
           select: { modelos: true, equipos: true },
         },
@@ -315,15 +387,39 @@ export const equipoRepository = {
         slug,
         marcaId: data.marcaId || null,
         estado: data.estado ?? true,
+        ...(data.marcaIds && data.marcaIds.length > 0 && {
+          marcas_asociadas: {
+            create: data.marcaIds.map((mId) => ({ marcaId: mId })),
+          },
+        }),
       },
       include: {
         marca: true,
+        marcas_asociadas: {
+          include: { marca: true },
+        },
       },
     });
   },
 
   async updateTipoEquipo(id: number, data: UpdateTipoEquipoInput) {
     const slug = data.slug || (data.nombre ? data.nombre.toLowerCase().replace(/\s+/g, '-') : undefined);
+
+    // Sincronizar marcas asociadas si se envía el array
+    if (data.marcaIds !== undefined) {
+      await prisma.marcaTipoEquipo.deleteMany({
+        where: { tipoEquipoId: id },
+      });
+      if (data.marcaIds.length > 0) {
+        await prisma.marcaTipoEquipo.createMany({
+          data: data.marcaIds.map((mId) => ({
+            tipoEquipoId: id,
+            marcaId: mId,
+          })),
+        });
+      }
+    }
+
     return prisma.tipoEquipo.update({
       where: { id },
       data: {
@@ -334,6 +430,9 @@ export const equipoRepository = {
       },
       include: {
         marca: true,
+        marcas_asociadas: {
+          include: { marca: true },
+        },
       },
     });
   },

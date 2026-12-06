@@ -25,22 +25,22 @@ export const StatsCard: React.FC<StatsCardProps> = ({
   return (
     <div
       className={clsx(
-        'p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between transition-all hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700',
+        'p-4 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between transition-all hover:border-[#c0c7d4] dark:hover:border-[#404752]',
         className
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+        <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d] uppercase tracking-wider">
           {title}
         </span>
         {icon && (
-          <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/50">
+          <div className="p-2 rounded-[4px] bg-[#eff6fc] dark:bg-[#002e5a]/50 text-[#0078d4] dark:text-[#a3c9ff] border border-[#c7e0f4] dark:border-[#004883]">
             {icon}
           </div>
         )}
       </div>
-      <div className="mt-3">
-        <div className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+      <div className="mt-2.5">
+        <div className="text-2xl font-bold text-[#1a1c1c] dark:text-[#f1f0ef]">
           {value}
         </div>
         {trend && (
@@ -48,18 +48,18 @@ export const StatsCard: React.FC<StatsCardProps> = ({
             <span
               className={clsx(
                 'font-semibold',
-                trend.isPositive ? 'text-emerald-600' : 'text-rose-600'
+                trend.isPositive ? 'text-[#107c10]' : 'text-[#ba1a1a]'
               )}
             >
               {trend.value}
             </span>
             {description && (
-              <span className="text-slate-400 dark:text-slate-500">{description}</span>
+              <span className="text-[#605e5c] dark:text-[#a19f9d]">{description}</span>
             )}
           </div>
         )}
         {!trend && description && (
-          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{description}</p>
+          <p className="mt-1 text-xs text-[#605e5c] dark:text-[#a19f9d]">{description}</p>
         )}
       </div>
     </div>

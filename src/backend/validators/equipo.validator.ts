@@ -1,5 +1,5 @@
 // src/backend/validators/equipo.validator.ts
-// Esquemas Zod para validar datos del módulo de Equipos, Marcas, Tipos y Modelos
+// Esquemas Zod para validar datos del módulo de Equipos, Marcas, Tipos, Modelos y Asignaciones
 // Skill: api-design-principles, typescript-pro
 
 import { z } from 'zod';
@@ -21,9 +21,8 @@ export const createMarcaSchema = z.object({
     .string()
     .max(100)
     .optional()
-    .transform((val, ctx) => {
+    .transform((val) => {
       if (!val || val.trim() === '') {
-        // Will be generated from nombre if empty
         return undefined;
       }
       return val.toLowerCase().replace(/\s+/g, '-');
@@ -42,6 +41,7 @@ export const createTipoEquipoSchema = z.object({
     .max(100, 'El nombre no puede exceder 100 caracteres'),
   slug: z.string().max(100).optional(),
   marcaId: z.coerce.number().int().positive().optional().nullable(),
+  marcaIds: z.array(z.coerce.number().int().positive()).optional(),
   estado: z.boolean().optional().default(true),
 });
 
@@ -91,6 +91,37 @@ export const createEquipoSchema = z.object({
 
 export const updateEquipoSchema = createEquipoSchema.partial();
 
+// Asignación / Movimiento de Custodia
+export const asignacionEquipoSchema = z
+  .object({
+    equipoId: z.string().min(1, 'Debes seleccionar un equipo'),
+    tipoAccion: z.enum(['asignar', 'devolver']).default('asignar'),
+    agenciaId: z.string().optional(),
+    funcionarioId: z.string().optional(),
+    areaRetorno: z.string().default('soporte_ti'),
+    receptorFuncionarioId: z.string().optional(),
+    fecha: z.string().min(1, 'La fecha es obligatoria'),
+    motivo: z.string().min(1, 'El motivo es obligatorio'),
+    observaciones: z.string().optional(),
+    generarPdf: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.tipoAccion === 'asignar' && (!data.funcionarioId || !data.funcionarioId.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Selecciona al nuevo funcionario custodio',
+        path: ['funcionarioId'],
+      });
+    }
+    if (data.tipoAccion === 'devolver' && (!data.receptorFuncionarioId || !data.receptorFuncionarioId.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Selecciona al funcionario receptor en almacén',
+        path: ['receptorFuncionarioId'],
+      });
+    }
+  });
+
 export type CreateMarcaInput = z.infer<typeof createMarcaSchema>;
 export type UpdateMarcaInput = z.infer<typeof updateMarcaSchema>;
 
@@ -102,3 +133,5 @@ export type UpdateModeloInput = z.infer<typeof updateModeloSchema>;
 
 export type CreateEquipoInput = z.infer<typeof createEquipoSchema>;
 export type UpdateEquipoInput = z.infer<typeof updateEquipoSchema>;
+
+export type AsignacionEquipoInput = z.infer<typeof asignacionEquipoSchema>;

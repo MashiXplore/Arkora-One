@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { funcionarioService } from '@/backend/services/funcionario.service';
 import { updateFuncionarioSchema } from '@/backend/validators/funcionario.validator';
 
@@ -14,12 +15,8 @@ interface RouteContext {
 export async function GET(_request: NextRequest, context: RouteContext) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'funcionarios', 'read');
+    if (denied) return denied;
 
     const { id } = await context.params;
     const funcionario = await funcionarioService.getFuncionarioById(Number(id));
@@ -41,12 +38,8 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'funcionarios', 'update');
+    if (denied) return denied;
 
     const { id } = await context.params;
     const body = await request.json();
@@ -77,12 +70,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'funcionarios', 'delete');
+    if (denied) return denied;
 
     const { id } = await context.params;
     await funcionarioService.deleteFuncionario(Number(id));
@@ -93,7 +82,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
       message: 'Funcionario eliminado correctamente',
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Error al eliminar';
+    const message = error instanceof Error ? error.message : 'Error al eliminar funcionario';
     return NextResponse.json(
       { success: false, error: { code: 'DELETE_ERROR', message } },
       { status: 400 }

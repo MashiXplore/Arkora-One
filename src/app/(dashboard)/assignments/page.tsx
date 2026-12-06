@@ -1,13 +1,8 @@
 // src/app/(dashboard)/assignments/page.tsx
-// Ruta del módulo independiente de Asignaciones, Custodia y Seguimiento de Equipos TI
+// Redirección compatible hacia la vista unificada de Órdenes de Servicio filtrada por Asignación / Custodia
 
-import { AsignacionesPage } from '@/frontend/components/modules/asignaciones/AsignacionesPage';
-
-export const metadata = {
-  title: 'Asignaciones y Custodia de Equipos | Arkora',
-  description: 'Control de asignaciones de equipos a agencias y funcionarios, custodia y trazabilidad',
-};
+import { redirect } from 'next/navigation';
 
 export default function AssignmentsRoute() {
-  return <AsignacionesPage />;
+  redirect('/work-orders?categoria=asignacion');
 }

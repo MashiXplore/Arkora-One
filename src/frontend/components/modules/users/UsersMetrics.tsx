@@ -1,6 +1,6 @@
 // src/frontend/components/modules/users/UsersMetrics.tsx
-// Métricas ejecutivas con gráficos SVG interactivos de Donut y Barras por Rol
-// Skill: react-modernization, modern-web-guidance-plugin
+// Métricas ejecutivas de Usuarios y Roles - Fluent UI v9 / SharePoint Migration Enterprise
+// Skill: react-modernization
 
 'use client';
 
@@ -35,17 +35,16 @@ export function UsersMetrics() {
   const activePercent = total > 0 ? Math.round((activeCount / total) * 100) : 0;
   const inactivePercent = total > 0 ? Math.round((inactiveCount / total) * 100) : 0;
 
-  // Calculo de proporciones SVG Donut Chart (circunferencia r=36 -> 226.19)
+  // Proporciones SVG Donut Chart (circunferencia r=36 -> 226.19)
   const circumference = 2 * Math.PI * 36;
   const activeStroke = (activePercent / 100) * circumference;
   const inactiveStroke = (inactivePercent / 100) * circumference;
 
-  // Roles por defecto si byRole no viene cargado
   const roleMetrics: RoleMetricItem[] =
     metrics.byRole && metrics.byRole.length > 0
       ? metrics.byRole
       : [
-          { roleId: 1, roleName: 'Administrador', count: activeCount },
+          { roleId: 1, roleName: 'Administrador', count: 0 },
           { roleId: 2, roleName: 'Técnico', count: 0 },
           { roleId: 3, roleName: 'Supervisor', count: 0 },
           { roleId: 4, roleName: 'Solicitante', count: 0 },
@@ -53,88 +52,123 @@ export function UsersMetrics() {
 
   const maxRoleCount = Math.max(...roleMetrics.map((r: RoleMetricItem) => r.count), 1);
 
-  const roleColors: Record<string, { bar: string; text: string }> = {
-    Administrador: { bar: 'from-blue-600 to-indigo-600', text: 'text-blue-600 dark:text-blue-400' },
-    Técnico: { bar: 'from-emerald-500 to-teal-600', text: 'text-emerald-600 dark:text-emerald-400' },
-    Supervisor: { bar: 'from-amber-500 to-orange-500', text: 'text-amber-600 dark:text-amber-400' },
-    Solicitante: { bar: 'from-purple-500 to-indigo-500', text: 'text-purple-600 dark:text-purple-400' },
+  // Paleta Enterprise Fluent: Primary #0078d4, SharePoint Purple #8764b8, Teal #028388, Neutral #605e5c
+  const roleStyles: Record<string, { bg: string; text: string; hex: string }> = {
+    Administrador: { bg: 'bg-[#8764b8]', text: 'text-[#8764b8]', hex: '#8764b8' },
+    ADMINISTRADOR: { bg: 'bg-[#8764b8]', text: 'text-[#8764b8]', hex: '#8764b8' },
+    Técnico: { bg: 'bg-[#0078d4]', text: 'text-[#0078d4]', hex: '#0078d4' },
+    TECNICO: { bg: 'bg-[#0078d4]', text: 'text-[#0078d4]', hex: '#0078d4' },
+    Supervisor: { bg: 'bg-[#028388]', text: 'text-[#028388]', hex: '#028388' },
+    SUPERVISOR: { bg: 'bg-[#028388]', text: 'text-[#028388]', hex: '#028388' },
+    Solicitante: { bg: 'bg-[#605e5c]', text: 'text-[#605e5c]', hex: '#605e5c' },
+    SOLICITANTE: { bg: 'bg-[#605e5c]', text: 'text-[#605e5c]', hex: '#605e5c' },
   };
 
   return (
     <div className="space-y-3">
-      {/* Fila 1: Tarjetas Resumen KPI */}
+      {/* Fila 1: Tarjetas Resumen KPI con elevación Level 1 (6px radius, border #edebe9) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {/* Card 1: Total Usuarios */}
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+        {/* Card 1: Total Cuentas */}
+        <div className="p-3.5 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d] uppercase tracking-wider block">
               Total Cuentas
             </span>
-            <div className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">
+            <div className="p-1.5 rounded-[4px] bg-[#eff6fc] dark:bg-[#002e5a]/60 text-[#0078d4] dark:text-[#a3c9ff] border border-[#c7e0f4] dark:border-[#004883]">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <div className="text-2xl font-bold text-[#1a1c1c] dark:text-[#f1f0ef] leading-tight">
               {isLoading ? '—' : total}
             </div>
-            <span className="text-[10px] text-slate-400 block mt-0.5">Usuarios en el sistema</span>
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d] block mt-0.5">
+              Identidades registradas en el directorio
+            </span>
           </div>
-          <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
-            <Users className="w-5 h-5" />
+          {/* Fluent Thick Progress Bar (8px height, pill caps) */}
+          <div className="w-full h-2 bg-[#f4f3f2] dark:bg-[#252726] rounded-full overflow-hidden mt-3">
+            <div className="h-full bg-[#0078d4] rounded-full transition-all duration-500 w-full" />
           </div>
         </div>
 
         {/* Card 2: Usuarios Activos */}
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Usuarios Activos
+        <div className="p-3.5 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d] uppercase tracking-wider block">
+              Cuentas Habilitadas
             </span>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            <div className="p-1.5 rounded-[4px] bg-[#dff6dd] dark:bg-[#107c10]/20 text-[#107c10] dark:text-[#a8e5a7] border border-[#a8e5a7] dark:border-[#107c10]/40">
+              <UserCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-[#107c10] dark:text-[#a8e5a7] leading-tight">
                 {isLoading ? '—' : activeCount}
               </span>
-              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+              <span className="text-xs font-semibold text-[#107c10] dark:text-[#a8e5a7] bg-[#dff6dd] dark:bg-[#107c10]/30 px-2 py-0.5 rounded-[4px] border border-[#a8e5a7]/60">
                 {isLoading ? '—' : `${activePercent}%`}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 block mt-0.5">Acceso habilitado</span>
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d] block mt-0.5">
+              Sesión y autenticación permitida
+            </span>
           </div>
-          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-            <UserCheck className="w-5 h-5" />
+          {/* Fluent Thick Progress Bar (8px height) */}
+          <div className="w-full h-2 bg-[#f4f3f2] dark:bg-[#252726] rounded-full overflow-hidden mt-3">
+            <div
+              className="h-full bg-[#107c10] rounded-full transition-all duration-500"
+              style={{ width: `${activePercent}%` }}
+            />
           </div>
         </div>
 
         {/* Card 3: Usuarios Inactivos */}
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Usuarios Inactivos
+        <div className="p-3.5 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#605e5c] dark:text-[#a19f9d] uppercase tracking-wider block">
+              Cuentas Bloqueadas / Inactivas
             </span>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-black text-slate-700 dark:text-slate-300">
+            <div className="p-1.5 rounded-[4px] bg-[#fde7e9] dark:bg-[#d83b01]/20 text-[#d83b01] dark:text-[#ffaa8a] border border-[#f3b2b8] dark:border-[#d83b01]/40">
+              <UserX className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2">
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-[#d83b01] dark:text-[#ffaa8a] leading-tight">
                 {isLoading ? '—' : inactiveCount}
               </span>
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-300 dark:border-slate-700">
+              <span className="text-xs font-semibold text-[#d83b01] dark:text-[#ffaa8a] bg-[#fde7e9] dark:bg-[#d83b01]/30 px-2 py-0.5 rounded-[4px] border border-[#f3b2b8]/60">
                 {isLoading ? '—' : `${inactivePercent}%`}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 block mt-0.5">Acceso deshabilitado</span>
+            <span className="text-[11px] text-[#605e5c] dark:text-[#a19f9d] block mt-0.5">
+              Acceso restringido o revocado
+            </span>
           </div>
-          <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
-            <UserX className="w-5 h-5" />
+          {/* Fluent Thick Progress Bar (8px height) */}
+          <div className="w-full h-2 bg-[#f4f3f2] dark:bg-[#252726] rounded-full overflow-hidden mt-3">
+            <div
+              className="h-full bg-[#d83b01] rounded-full transition-all duration-500"
+              style={{ width: `${inactivePercent}%` }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Fila 2: Gráficos Visuales de Torta / Donut y Barras por Rol */}
+      {/* Fila 2: Gráficos Visuales de Composición Donut y Distribución de Roles */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* Gráfico 1: Gráfico Donut de Estado */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 mb-3">
+        {/* Gráfico 1: Estado de Accesos Donut */}
+        <div className="p-3.5 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#edebe9] dark:border-[#2f3130] pb-2 mb-2">
             <div className="flex items-center gap-2">
-              <PieIcon className="w-4 h-4 text-emerald-500" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Estado de Accesos
-              </h3>
+              <PieIcon className="w-4 h-4 text-[#0078d4]" />
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#1a1c1c] dark:text-[#f1f0ef]">
+                Composición de Estado de Accesos
+              </h2>
             </div>
-            <span className="text-[10px] font-semibold text-slate-400">Proporción</span>
+            <span className="text-[10px] font-semibold text-[#605e5c] dark:text-[#a19f9d]">Proporción</span>
           </div>
 
           <div className="flex items-center justify-around gap-4 py-1">
@@ -147,8 +181,8 @@ export function UsersMetrics() {
                   cy="45"
                   r="36"
                   stroke="currentColor"
-                  strokeWidth="10"
-                  className="text-slate-100 dark:text-slate-800"
+                  strokeWidth="8"
+                  className="text-[#edebe9] dark:text-[#2f3130]"
                   fill="transparent"
                 />
                 {/* Inactive Arc */}
@@ -157,8 +191,8 @@ export function UsersMetrics() {
                     cx="45"
                     cy="45"
                     r="36"
-                    stroke="#f43f5e"
-                    strokeWidth="10"
+                    stroke="#d83b01"
+                    strokeWidth="8"
                     strokeDasharray={`${inactiveStroke} ${circumference}`}
                     strokeDashoffset={0}
                     strokeLinecap="round"
@@ -172,8 +206,8 @@ export function UsersMetrics() {
                     cx="45"
                     cy="45"
                     r="36"
-                    stroke="#10b981"
-                    strokeWidth="10"
+                    stroke="#107c10"
+                    strokeWidth="8"
                     strokeDasharray={`${activeStroke} ${circumference}`}
                     strokeDashoffset={-inactiveStroke}
                     strokeLinecap="round"
@@ -184,75 +218,72 @@ export function UsersMetrics() {
               </svg>
               {/* Etiqueta Central */}
               <div className="absolute flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-black text-slate-900 dark:text-slate-100 leading-none">
+                <span className="text-lg font-bold text-[#1a1c1c] dark:text-[#f1f0ef] leading-none">
                   {total}
                 </span>
-                <span className="text-[9px] font-semibold text-slate-400">Total</span>
+                <span className="text-[9px] font-medium text-[#605e5c] dark:text-[#a19f9d]">Total</span>
               </div>
             </div>
 
-            {/* Leyenda del gráfico de torta */}
+            {/* Leyenda Fluent */}
             <div className="flex flex-col gap-2 flex-1">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <div className="flex items-center justify-between p-2 rounded-[4px] bg-[#dff6dd]/60 dark:bg-[#107c10]/20 border border-[#a8e5a7]/80">
                 <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Activos</span>
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#107c10]" />
+                  <span className="text-xs font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">Habilitados</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{activeCount}</span>
-                  <span className="text-[10px] text-slate-400">({activePercent}%)</span>
+                  <span className="text-xs font-bold text-[#107c10] dark:text-[#a8e5a7]">{activeCount}</span>
+                  <span className="text-[10px] text-[#605e5c]">({activePercent}%)</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60">
+              <div className="flex items-center justify-between p-2 rounded-[4px] bg-[#fde7e9]/60 dark:bg-[#d83b01]/20 border border-[#f3b2b8]/80">
                 <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Inactivos</span>
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#d83b01]" />
+                  <span className="text-xs font-semibold text-[#1a1c1c] dark:text-[#f1f0ef]">Bloqueados</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-rose-600 dark:text-rose-400">{inactiveCount}</span>
-                  <span className="text-[10px] text-slate-400">({inactivePercent}%)</span>
+                  <span className="text-xs font-bold text-[#d83b01] dark:text-[#ffaa8a]">{inactiveCount}</span>
+                  <span className="text-[10px] text-[#605e5c]">({inactivePercent}%)</span>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Gráfico 2: Gráfico de Barras por Rol */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 mb-3">
+        {/* Gráfico 2: Distribución de Roles (Barras con SharePoint Purple y Fluent Blue) */}
+        <div className="p-3.5 rounded-[6px] bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-[#edebe9] dark:border-[#2f3130] pb-2 mb-2">
             <div className="flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-blue-500" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Distribución de Usuarios por Rol
-              </h3>
+              <BarChart2 className="w-4 h-4 text-[#8764b8]" />
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#1a1c1c] dark:text-[#f1f0ef]">
+                Distribución de Usuarios por Rol (RBAC)
+              </h2>
             </div>
-            <span className="text-[10px] font-semibold text-slate-400">RBAC</span>
+            <span className="text-[10px] font-semibold text-[#8764b8]">M365 Security</span>
           </div>
 
-          {/* Barras SVG / HTML por cada Rol */}
+          {/* Barras verticales */}
           <div className="grid grid-cols-4 gap-2 items-end h-28 pt-2 px-1">
             {roleMetrics.map((r: RoleMetricItem) => {
               const heightPercent = Math.max(12, Math.round((r.count / maxRoleCount) * 100));
-              const styleConfig = roleColors[r.roleName] || roleColors['Solicitante'];
+              const styleConfig = roleStyles[r.roleName] || roleStyles['Solicitante'];
 
               return (
                 <div key={r.roleId || r.roleName} className="flex flex-col items-center h-full justify-end group">
-                  {/* Etiqueta de conteo arriba de la barra */}
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  <span className="text-xs font-bold text-[#1a1c1c] dark:text-[#f1f0ef] mb-1">
                     {r.count}
                   </span>
 
-                  {/* Barra vertical animada */}
-                  <div className="w-full bg-slate-100 dark:bg-slate-800/80 rounded-t-lg h-full max-h-20 flex items-end p-0.5">
+                  <div className="w-full bg-[#f4f3f2] dark:bg-[#252726] rounded-t-[4px] h-full max-h-20 flex items-end p-0.5">
                     <div
-                      className={`w-full rounded-t-md bg-gradient-to-t ${styleConfig.bar} transition-all duration-500 group-hover:brightness-110 shadow-sm`}
+                      className={`w-full rounded-t-[3px] ${styleConfig.bg} transition-all duration-500 group-hover:brightness-110 shadow-2xs`}
                       style={{ height: `${heightPercent}%` }}
                     />
                   </div>
 
-                  {/* Nombre del rol */}
-                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 mt-1.5 truncate max-w-full text-center">
+                  <span className="text-[11px] font-medium text-[#605e5c] dark:text-[#a19f9d] mt-1.5 truncate max-w-full text-center">
                     {r.roleName === 'Administrador' ? 'Admin' : r.roleName}
                   </span>
                 </div>

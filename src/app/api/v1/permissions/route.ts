@@ -5,6 +5,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import {
+  invalidatePermissionCache,
+  requirePermission,
+} from '@/backend/middleware/permission.middleware';
 import { roleService } from '@/backend/services/role.service';
 import { updatePermissionSchema } from '@/backend/validators/role.validator';
 
@@ -36,12 +40,8 @@ export async function GET() {
 export async function PUT(request: NextRequest) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'update');
+    if (denied) return denied;
 
     const body = await request.json();
     const result = updatePermissionSchema.safeParse(body);
@@ -53,6 +53,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const updated = await roleService.updatePermission(result.data);
+    invalidatePermissionCache();
     return NextResponse.json({
       success: true,
       data: updated,

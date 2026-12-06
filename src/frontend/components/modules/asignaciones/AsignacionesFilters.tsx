@@ -72,12 +72,13 @@ export function AsignacionesFilters({
   const hasActiveFilters = Boolean(search || custodiaFilter || agenciaFilter || tipoEquipoFilter);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl p-2.5 shadow-xs">
+    <div className="bg-white dark:bg-[#1f2120] border border-[#edebe9] dark:border-[#2f3130] rounded-[6px] p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
         {/* Buscador */}
         <div className="lg:col-span-4">
           <Input
             id="asignaciones-search"
+            placeholder="Buscar por código, serie o custodio..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             leftIcon={<Search className="w-3.5 h-3.5 text-slate-400" />}

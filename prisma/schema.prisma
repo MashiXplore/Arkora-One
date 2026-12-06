@@ -52,14 +52,24 @@ model User {
   username             String    @unique @db.VarChar(80)
   email                String    @unique @db.VarChar(150)
   passwordHash         String    @map("password_hash") @db.Text
+  avatar               String?   @db.Text
   roleId               Int       @map("role_id")
   isActive             Boolean   @default(true) @map("is_active")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
-  informes             Informe[]
-  ordenesRecepcionadas Orden[]   @relation("OrdenRecepcionista")
-  ordenesAsignadas     Orden[]   @relation("OrdenTecnico")
-  role                 Role      @relation(fields: [roleId], references: [id])
+  informes              Informe[]
+  ordenesRecepcionadas  Orden[]          @relation("OrdenRecepcionista")
+  ordenesAsignadas      Orden[]          @relation("OrdenTecnico")
+  incidenciasReportadas Incidencia[]     @relation("IncidenciaReportante")
+  incidenciasAsignadas  Incidencia[]     @relation("IncidenciaTecnico")
+  bitacorasRegistradas  BitacoraEvento[] @relation("BitacoraRegistrador")
+  bitacorasTecnico      BitacoraEvento[] @relation("BitacoraTecnico")
+  visitasTecnico        VisitaAgencia[]        @relation("VisitaTecnico")
+  visitasCerradas       VisitaAgencia[]        @relation("VisitaCerrador")
+  versionesMovilSubidas AppMovilVersion[]      @relation("AppMovilSubidor")
+  dispositivosMoviles   DispositivoMovil[]
+  configsActualizadas   ConfiguracionSistema[]
+  role                  Role                   @relation(fields: [roleId], references: [id])
 
   @@index([roleId], map: "users_role_id_fkey")
   @@map("users")
@@ -88,9 +98,11 @@ model Agencia {
   sucursalId       Int?          @map("sucursal_id")
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
-  sucursal         Sucursal?     @relation(fields: [sucursalId], references: [id])
+  sucursal         Sucursal?           @relation(fields: [sucursalId], references: [id])
   funcionarios     Funcionario[]
   informes         Informe[]
+  nodos            PuntoDistribucion[]
+  visitas          VisitaAgencia[]
 
   @@index([sucursalId], map: "agencias_sucursal_id_fkey")
   @@map("agencias")
@@ -121,9 +133,12 @@ model Funcionario {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
   equipos           Equipo[]
-  agencia           Agencia  @relation(fields: [agenciaId], references: [id])
-  cargo             Cargo    @relation(fields: [cargoId], references: [id])
+  agencia           Agencia          @relation(fields: [agenciaId], references: [id])
+  cargo             Cargo            @relation(fields: [cargoId], references: [id])
   ordenes           Orden[]
+  incidencias       Incidencia[]
+  bitacoras         BitacoraEvento[]
+  visitasEquipos    VisitaEquipo[]
 
   @@index([agenciaId], map: "funcionarios_agencia_id_fkey")
   @@index([cargoId], map: "funcionarios_cargo_id_fkey")
@@ -131,34 +146,51 @@ model Funcionario {
 }
 
 model Marca {
-  id           Int          @id @default(autoincrement())
-  nombre       String       @unique @db.VarChar(100)
-  slug         String       @unique @db.VarChar(100)
-  imagen       String?      @db.Text
-  estado       Boolean      @default(true)
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
-  equipos      Equipo[]
-  modelos      Modelo[]
-  tipo_equipos TipoEquipo[]
+  id               Int               @id @default(autoincrement())
+  nombre           String            @unique @db.VarChar(100)
+  slug             String            @unique @db.VarChar(100)
+  imagen           String?           @db.Text
+  estado           Boolean           @default(true)
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  equipos          Equipo[]
+  modelos          Modelo[]
+  tipo_equipos     TipoEquipo[]
+  marcas_tipos     MarcaTipoEquipo[]
 
   @@map("marcas")
 }
 
 model TipoEquipo {
-  id        Int      @id @default(autoincrement())
-  nombre    String   @db.VarChar(100)
-  slug      String   @db.VarChar(100)
-  estado    Boolean  @default(true)
-  marcaId   Int?     @map("marca_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  equipos   Equipo[]
-  modelos   Modelo[]
-  marca     Marca?   @relation(fields: [marcaId], references: [id])
+  id               Int               @id @default(autoincrement())
+  nombre           String            @db.VarChar(100)
+  slug             String            @db.VarChar(100)
+  estado           Boolean           @default(true)
+  marcaId          Int?              @map("marca_id")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  equipos          Equipo[]
+  modelos          Modelo[]
+  marca            Marca?            @relation(fields: [marcaId], references: [id])
+  marcas_asociadas MarcaTipoEquipo[]
 
   @@index([marcaId], map: "tipos_equipo_marca_id_fkey")
   @@map("tipos_equipo")
+}
+
+model MarcaTipoEquipo {
+  id           Int        @id @default(autoincrement())
+  marcaId      Int        @map("marca_id")
+  tipoEquipoId Int        @map("tipo_equipo_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  marca        Marca      @relation(fields: [marcaId], references: [id], onDelete: Cascade)
+  tipoEquipo   TipoEquipo @relation(fields: [tipoEquipoId], references: [id], onDelete: Cascade)
+
+  @@unique([marcaId, tipoEquipoId])
+  @@index([marcaId], map: "marcas_tipos_marca_id_fkey")
+  @@index([tipoEquipoId], map: "marcas_tipos_tipo_id_fkey")
+  @@map("marcas_tipos_equipo")
 }
 
 model Modelo {
@@ -197,9 +229,16 @@ model Equipo {
   updatedAt        DateTime        @updatedAt @map("updated_at")
   funcionario      Funcionario?    @relation(fields: [funcionario_id], references: [id])
   marca            Marca           @relation(fields: [marca_id], references: [id])
-  modelo           Modelo          @relation(fields: [modelo_id], references: [id])
-  tipo_equipo      TipoEquipo      @relation(fields: [tipo_equipo_id], references: [id])
+  modelo           Modelo             @relation(fields: [modelo_id], references: [id])
+  tipo_equipo      TipoEquipo         @relation(fields: [tipo_equipo_id], references: [id])
   ordenes          Orden[]
+  telemetrias      EquipoTelemetria[]
+  incidencias      Incidencia[]
+  bitacorasOrigen    BitacoraEvento[]   @relation("BitacoraEquipoOrigen")
+  bitacorasDestino   BitacoraEvento[]   @relation("BitacoraEquipoDestino")
+  visitasComoCpu     VisitaEquipo[]     @relation("VisitaEquipoCpu")
+  visitasComoPantalla VisitaEquipo[]    @relation("VisitaEquipoPantalla")
+  visitasIncidencias VisitaIncidencia[]
 
   @@index([funcionario_id], map: "equipos_funcionario_id_fkey")
   @@index([marca_id], map: "equipos_marca_id_fkey")
@@ -225,6 +264,7 @@ model Orden {
   createdAt              DateTime     @default(now()) @map("created_at")
   updatedAt              DateTime     @updatedAt @map("updated_at")
   informe                Informe?
+  incidencia             Incidencia?
   equipo                 Equipo       @relation(fields: [id_equipo], references: [id])
   funcionario            Funcionario  @relation(fields: [id_funcionario], references: [id])
   recepcionista          User         @relation("OrdenRecepcionista", fields: [id_recepcion], references: [id])
@@ -288,4 +328,504 @@ enum Prioridad {
   media
   alta
   urgente
+}
+
+enum TipoNodoDistribucion {
+  principal
+  pruebas
+  agencia
+}
+
+model PuntoDistribucion {
+  id                 Int                   @id @default(autoincrement())
+  nombre             String                @unique @db.VarChar(150)
+  codigo             String                @unique @db.VarChar(60)
+  tipo               TipoNodoDistribucion  @default(agencia)
+  agenciaId          Int?                  @map("agencia_id")
+  url_host           String                @map("url_host") @db.VarChar(200)
+  puerto             Int                   @default(7480)
+  token_nodo         String                @unique @map("token_nodo") @db.VarChar(120)
+  intervalo_sync_min Int                   @default(15) @map("intervalo_sync_min")
+  max_lote_equipos   Int                   @default(35) @map("max_lote_equipos")
+  limite_ram_mb      Int                   @default(15) @map("limite_ram_mb")
+  ram_nodo_mb        Float                 @default(0) @map("ram_nodo_mb")
+  estado_online      Boolean               @default(true) @map("estado_online")
+  equipos_conectados Int                   @default(0) @map("equipos_conectados")
+  ultimo_latido      DateTime?             @map("ultimo_latido")
+  descargas_count    Int                   @default(0) @map("descargas_count")
+  estado             Boolean               @default(true)
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+  agencia            Agencia?              @relation(fields: [agenciaId], references: [id])
+  agentes            AgentePerfil[]
+  paquetes           PaqueteDistribucion[]
+  telemetrias        EquipoTelemetria[]
+
+  @@index([agenciaId], map: "puntos_distribucion_agencia_id_fkey")
+  @@map("puntos_distribucion")
+}
+
+model AgentePerfil {
+  id                      Int                @id @default(autoincrement())
+  nombre                  String             @unique @db.VarChar(150)
+  descripcion             String?            @db.Text
+  version                 String             @default("1.0.0") @db.VarChar(30)
+  token_agente            String             @unique @map("token_agente") @db.VarChar(120)
+  punto_distribucion_id   Int                @map("punto_distribucion_id")
+  fallback_principal      Boolean            @default(true) @map("fallback_principal")
+  intervalo_escaneo_min   Int                @default(60) @map("intervalo_escaneo_min")
+  limite_ram_mb           Int                @default(12) @map("limite_ram_mb")
+  scan_hardware           Boolean            @default(true) @map("scan_hardware")
+  scan_discos             Boolean            @default(true) @map("scan_discos")
+  scan_software           Boolean            @default(true) @map("scan_software")
+  scan_red                Boolean            @default(true) @map("scan_red")
+  habilitar_systray       Boolean            @default(true) @map("habilitar_systray")
+  habilitar_panel_tecnico Boolean            @default(true) @map("habilitar_panel_tecnico")
+  pin_tecnico             String             @default("2026") @map("pin_tecnico") @db.VarChar(20)
+  reglas_software         String?            @map("reglas_software") @db.LongText
+  descargas_count         Int                @default(0) @map("descargas_count")
+  estado                  Boolean            @default(true)
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+  punto_distribucion      PuntoDistribucion  @relation(fields: [punto_distribucion_id], references: [id])
+  telemetrias             EquipoTelemetria[]
+
+  @@index([punto_distribucion_id], map: "agentes_perfiles_punto_distribucion_id_fkey")
+  @@map("agentes_perfiles")
+}
+
+model PaqueteDistribucion {
+  id                    Int                @id @default(autoincrement())
+  nombre                String             @db.VarChar(150)
+  version               String             @db.VarChar(50)
+  editor                String?            @db.VarChar(120)
+  categoria             String             @default("corporativo") @db.VarChar(60)
+  descripcion           String?            @db.Text
+  nombre_archivo        String             @map("nombre_archivo") @db.VarChar(200)
+  tamano_mb             Float              @default(10.5) @map("tamano_mb")
+  url_descarga          String?            @map("url_descarga") @db.Text
+  hash_sha256           String?            @map("hash_sha256") @db.VarChar(128)
+  comando_instalacion   String             @default("/S") @map("comando_instalacion") @db.VarChar(150)
+  tipo_despliegue       String             @default("catalogo") @map("tipo_despliegue") @db.VarChar(40)
+  punto_distribucion_id Int?               @map("punto_distribucion_id")
+  instalaciones_count   Int                @default(0) @map("instalaciones_count")
+  estado                Boolean            @default(true)
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  punto_distribucion    PuntoDistribucion? @relation(fields: [punto_distribucion_id], references: [id])
+
+  @@index([punto_distribucion_id], map: "paquetes_distribucion_punto_distribucion_id_fkey")
+  @@map("paquetes_distribucion")
+}
+
+model EquipoTelemetria {
+  id                     Int                @id @default(autoincrement())
+  equipo_id              Int?               @map("equipo_id")
+  agente_perfil_id       Int?               @map("agente_perfil_id")
+  punto_distribucion_id  Int?               @map("punto_distribucion_id")
+  numero_serie_detectado String             @map("numero_serie_detectado") @db.VarChar(100)
+  asset_tag_detectado    String             @map("asset_tag_detectado") @db.VarChar(100)
+  hostname               String             @db.VarChar(150)
+  sistema_operativo      String             @default("Windows 11 Pro 64-bit") @map("sistema_operativo") @db.VarChar(150)
+  ip_local               String?            @map("ip_local") @db.VarChar(60)
+  mac_address            String?            @map("mac_address") @db.VarChar(60)
+  cpu_modelo             String?            @map("cpu_modelo") @db.VarChar(150)
+  ram_total_gb           Float              @default(8) @map("ram_total_gb")
+  ram_agente_mb          Float              @default(4.2) @map("ram_agente_mb")
+  discos_json            String?            @map("discos_json") @db.LongText
+  software_json          String?            @map("software_json") @db.LongText
+  cumplimiento_ok        Boolean            @default(true) @map("cumplimiento_ok")
+  alertas_json           String?            @map("alertas_json") @db.LongText
+  fecha_escaneo          DateTime           @default(now()) @map("fecha_escaneo")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+  equipo                 Equipo?            @relation(fields: [equipo_id], references: [id])
+  agente_perfil          AgentePerfil?      @relation(fields: [agente_perfil_id], references: [id])
+  punto_distribucion     PuntoDistribucion? @relation(fields: [punto_distribucion_id], references: [id])
+
+  @@index([equipo_id], map: "equipos_telemetria_equipo_id_fkey")
+  @@index([agente_perfil_id], map: "equipos_telemetria_agente_perfil_id_fkey")
+  @@index([punto_distribucion_id], map: "equipos_telemetria_punto_distribucion_id_fkey")
+  @@map("equipos_telemetria")
+}
+
+model Incidencia {
+  id               Int                  @id @default(autoincrement())
+  codigo           String               @unique @db.VarChar(30)
+  titulo           String               @db.VarChar(200)
+  descripcion      String               @db.Text
+  categoria        CategoriaIncidencia  @default(hardware)
+  severidad        SeveridadIncidencia  @default(media)
+  estado           EstadoIncidencia     @default(abierta)
+  solucion         String?              @db.Text
+  fecha_reporte    DateTime             @default(now()) @map("fecha_reporte")
+  fecha_cierre     DateTime?            @map("fecha_cierre")
+  equipo_id        Int                  @map("equipo_id")
+  funcionario_id   Int?                 @map("funcionario_id")
+  reportado_por_id Int                  @map("reportado_por_id")
+  tecnico_id       Int?                 @map("tecnico_id")
+  orden_id         Int?                 @unique @map("orden_id")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+
+  equipo           Equipo               @relation(fields: [equipo_id], references: [id])
+  funcionario      Funcionario?         @relation(fields: [funcionario_id], references: [id])
+  reportado_por    User                 @relation("IncidenciaReportante", fields: [reportado_por_id], references: [id])
+  tecnico            User?              @relation("IncidenciaTecnico", fields: [tecnico_id], references: [id])
+  orden              Orden?             @relation(fields: [orden_id], references: [id])
+  visitasIncidencias VisitaIncidencia[]
+
+  @@index([equipo_id], map: "incidencias_equipo_id_fkey")
+  @@index([funcionario_id], map: "incidencias_funcionario_id_fkey")
+  @@index([reportado_por_id], map: "incidencias_reportado_por_id_fkey")
+  @@index([tecnico_id], map: "incidencias_tecnico_id_fkey")
+  @@map("incidencias")
+}
+
+model BitacoraEvento {
+  id                     Int                @id @default(autoincrement())
+  codigo                 String             @unique @db.VarChar(30)
+  tipo_evento            TipoEventoBitacora @default(observacion) @map("tipo_evento")
+  estado                 EstadoBitacora     @default(activo)
+  titulo                 String             @db.VarChar(200)
+  descripcion            String             @db.Text
+  componente             String?            @db.VarChar(150)
+  observaciones          String?            @db.Text
+  fecha_evento           DateTime           @default(now()) @map("fecha_evento")
+  fecha_retorno_estimada DateTime?          @map("fecha_retorno_estimada") @db.Date
+  fecha_retorno_real     DateTime?          @map("fecha_retorno_real")
+  equipo_id              Int                @map("equipo_id")
+  equipo_destino_id      Int?               @map("equipo_destino_id")
+  funcionario_id         Int?               @map("funcionario_id")
+  tecnico_id             Int?               @map("tecnico_id")
+  registrado_por_id      Int                @map("registrado_por_id")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  equipo                 Equipo             @relation("BitacoraEquipoOrigen", fields: [equipo_id], references: [id])
+  equipo_destino         Equipo?            @relation("BitacoraEquipoDestino", fields: [equipo_destino_id], references: [id])
+  funcionario            Funcionario?       @relation(fields: [funcionario_id], references: [id])
+  tecnico                User?              @relation("BitacoraTecnico", fields: [tecnico_id], references: [id])
+  registrado_por         User               @relation("BitacoraRegistrador", fields: [registrado_por_id], references: [id])
+
+  @@index([equipo_id], map: "bitacora_equipo_id_fkey")
+  @@index([equipo_destino_id], map: "bitacora_equipo_destino_id_fkey")
+  @@index([funcionario_id], map: "bitacora_funcionario_id_fkey")
+  @@index([tecnico_id], map: "bitacora_tecnico_id_fkey")
+  @@index([registrado_por_id], map: "bitacora_registrado_por_id_fkey")
+  @@map("bitacora_eventos")
+}
+
+enum CategoriaIncidencia {
+  hardware
+  software
+  red
+  periferico
+  usuario
+  otro
+}
+
+enum SeveridadIncidencia {
+  baja
+  media
+  alta
+  critica
+}
+
+enum EstadoIncidencia {
+  abierta
+  en_analisis
+  escalada_orden
+  resuelta
+  cerrada
+}
+
+enum TipoEventoBitacora {
+  recepcion_tecnico
+  laboratorio
+  prestamo
+  trasvase_pieza
+  cambio_repuesto
+  observacion
+}
+
+enum EstadoBitacora {
+  activo
+  en_laboratorio
+  prestado
+  devuelto
+  finalizado
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MÓDULO: VISITAS A AGENCIAS E INFORMES DE VISITA TÉCNICA
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum EstadoVisita {
+  borrador
+  emitido
+  cerrado
+  anulado
+}
+
+enum RolParticipanteVisita {
+  para
+  via
+  de
+  copia
+}
+
+enum CategoriaTrabajoVisita {
+  hardware
+  software
+  general
+}
+
+model CatalogoTrabajoVisita {
+  id        Int                    @id @default(autoincrement())
+  nombre    String                 @unique @db.VarChar(200)
+  categoria CategoriaTrabajoVisita @default(hardware)
+  estado    Boolean                @default(true)
+  createdAt DateTime               @default(now()) @map("created_at")
+
+  @@map("catalogo_trabajos_visita")
+}
+
+model VisitaAgencia {
+  id                     Int                  @id @default(autoincrement())
+  codigo                 String               @unique @db.VarChar(40)
+  agencia_id             Int                  @map("agencia_id")
+  fecha_visita           DateTime             @map("fecha_visita") @db.Date
+  tecnico_id             Int                  @map("tecnico_id")
+
+  incluye_mant_hardware  Boolean              @default(false) @map("incluye_mant_hardware")
+  incluye_act_software   Boolean              @default(false) @map("incluye_act_software")
+  incluye_revision       Boolean              @default(false) @map("incluye_revision")
+  incluye_incidencia     Boolean              @default(false) @map("incluye_incidencia")
+
+  referencia             String?              @db.VarChar(300)
+  antecedentes           String?              @db.Text
+  introduccion           String?              @db.Text
+  estado                 EstadoVisita         @default(borrador)
+  visita_anterior_id     Int?                 @map("visita_anterior_id")
+
+  escanear_agente        Boolean              @default(false) @map("escanear_agente")
+  incluir_reporte_agente Boolean              @default(false) @map("incluir_reporte_agente")
+  reporte_agente_json    String?              @map("reporte_agente_json") @db.LongText
+
+  pdf_firmado_ruta       String?              @map("pdf_firmado_ruta") @db.VarChar(255)
+  pdf_firmado_nombre     String?              @map("pdf_firmado_nombre") @db.VarChar(200)
+  fecha_emision          DateTime?            @map("fecha_emision")
+  fecha_cierre           DateTime?            @map("fecha_cierre")
+  cerrado_por_id         Int?                 @map("cerrado_por_id")
+
+  createdAt              DateTime             @default(now()) @map("created_at")
+  updatedAt              DateTime             @updatedAt @map("updated_at")
+
+  agencia                Agencia              @relation(fields: [agencia_id], references: [id])
+  tecnico                User                 @relation("VisitaTecnico", fields: [tecnico_id], references: [id])
+  cerrado_por            User?                @relation("VisitaCerrador", fields: [cerrado_por_id], references: [id])
+  visita_anterior        VisitaAgencia?       @relation("VisitaAntecedente", fields: [visita_anterior_id], references: [id], onDelete: SetNull)
+  visitas_posteriores    VisitaAgencia[]      @relation("VisitaAntecedente")
+
+  participantes          VisitaParticipante[]
+  equipos                VisitaEquipo[]
+  trabajos               VisitaTrabajo[]
+  recomendaciones        VisitaRecomendacion[]
+  incidencias            VisitaIncidencia[]
+  anexos                 VisitaAnexo[]
+
+  @@index([agencia_id], map: "visitas_agencia_agencia_id_fkey")
+  @@index([tecnico_id], map: "visitas_agencia_tecnico_id_fkey")
+  @@index([cerrado_por_id], map: "visitas_agencia_cerrado_por_id_fkey")
+  @@index([visita_anterior_id], map: "visitas_agencia_visita_anterior_id_fkey")
+  @@map("visitas_agencia")
+}
+
+model VisitaParticipante {
+  id        Int                   @id @default(autoincrement())
+  visita_id Int                   @map("visita_id")
+  rol       RolParticipanteVisita
+  nombre    String                @db.VarChar(150)
+  cargo     String?               @db.VarChar(150)
+  orden     Int                   @default(0)
+
+  visita    VisitaAgencia         @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+
+  @@index([visita_id], map: "visitas_participantes_visita_id_fkey")
+  @@map("visitas_participantes")
+}
+
+model VisitaEquipo {
+  id                 Int           @id @default(autoincrement())
+  visita_id          Int           @map("visita_id")
+  funcionario_id     Int?          @map("funcionario_id")
+  funcionario_nombre String        @map("funcionario_nombre") @db.VarChar(150)
+  funcionario_cargo  String?       @map("funcionario_cargo") @db.VarChar(150)
+  cpu_equipo_id      Int?          @map("cpu_equipo_id")
+  cpu_codigo         String?       @map("cpu_codigo") @db.VarChar(100)
+  pantalla_equipo_id Int?          @map("pantalla_equipo_id")
+  pantalla_codigo    String?       @map("pantalla_codigo") @db.VarChar(100)
+  mant_hardware      Boolean       @default(false) @map("mant_hardware")
+  act_software       Boolean       @default(false) @map("act_software")
+  revision           Boolean       @default(false)
+  detalle_software   String?       @map("detalle_software") @db.Text
+  observacion        String?       @db.Text
+  cambio_detectado   String?       @map("cambio_detectado") @db.VarChar(255)
+  orden              Int           @default(0)
+
+  visita             VisitaAgencia @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+  funcionario        Funcionario?  @relation(fields: [funcionario_id], references: [id], onDelete: SetNull)
+  cpu_equipo         Equipo?       @relation("VisitaEquipoCpu", fields: [cpu_equipo_id], references: [id], onDelete: SetNull)
+  pantalla_equipo    Equipo?       @relation("VisitaEquipoPantalla", fields: [pantalla_equipo_id], references: [id], onDelete: SetNull)
+
+  @@index([visita_id], map: "visitas_equipos_visita_id_fkey")
+  @@index([funcionario_id], map: "visitas_equipos_funcionario_id_fkey")
+  @@index([cpu_equipo_id], map: "visitas_equipos_cpu_equipo_id_fkey")
+  @@index([pantalla_equipo_id], map: "visitas_equipos_pantalla_equipo_id_fkey")
+  @@map("visitas_equipos")
+}
+
+model VisitaTrabajo {
+  id          Int                    @id @default(autoincrement())
+  visita_id   Int                    @map("visita_id")
+  categoria   CategoriaTrabajoVisita @default(hardware)
+  descripcion String                 @db.VarChar(300)
+  orden       Int                    @default(0)
+
+  visita      VisitaAgencia          @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+
+  @@index([visita_id], map: "visitas_trabajos_visita_id_fkey")
+  @@map("visitas_trabajos")
+}
+
+model VisitaRecomendacion {
+  id        Int           @id @default(autoincrement())
+  visita_id Int           @map("visita_id")
+  texto     String        @db.Text
+  orden     Int           @default(0)
+
+  visita    VisitaAgencia @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+
+  @@index([visita_id], map: "visitas_recomendaciones_visita_id_fkey")
+  @@map("visitas_recomendaciones")
+}
+
+model VisitaIncidencia {
+  id                 Int           @id @default(autoincrement())
+  visita_id          Int           @map("visita_id")
+  motivo             String        @db.VarChar(300)
+  equipo_id          Int?          @map("equipo_id")
+  activo_descripcion String?       @map("activo_descripcion") @db.VarChar(200)
+  diagnostico        String?       @db.Text
+  solucion           String?       @db.Text
+  incidencia_id      Int?          @map("incidencia_id")
+  orden              Int           @default(0)
+
+  visita             VisitaAgencia @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+  equipo             Equipo?       @relation(fields: [equipo_id], references: [id], onDelete: SetNull)
+  incidencia         Incidencia?   @relation(fields: [incidencia_id], references: [id], onDelete: SetNull)
+
+  @@index([visita_id], map: "visitas_incidencias_visita_id_fkey")
+  @@index([equipo_id], map: "visitas_incidencias_equipo_id_fkey")
+  @@index([incidencia_id], map: "visitas_incidencias_incidencia_id_fkey")
+  @@map("visitas_incidencias")
+}
+
+model VisitaAnexo {
+  id          Int               @id @default(autoincrement())
+  visita_id   Int               @map("visita_id")
+  titulo      String            @db.VarChar(200)
+  descripcion String?           @db.Text
+  orden       Int               @default(0)
+
+  visita      VisitaAgencia     @relation(fields: [visita_id], references: [id], onDelete: Cascade)
+  fotos       VisitaAnexoFoto[]
+
+  @@index([visita_id], map: "visitas_anexos_visita_id_fkey")
+  @@map("visitas_anexos")
+}
+
+model VisitaAnexoFoto {
+  id          Int         @id @default(autoincrement())
+  anexo_id    Int         @map("anexo_id")
+  ruta_imagen String      @map("ruta_imagen") @db.VarChar(255)
+  orden       Int         @default(0)
+
+  anexo       VisitaAnexo @relation(fields: [anexo_id], references: [id], onDelete: Cascade)
+
+  @@index([anexo_id], map: "visitas_anexos_fotos_anexo_id_fkey")
+  @@map("visitas_anexos_fotos")
+}
+
+model AppMovilVersion {
+  id             Int      @id @default(autoincrement())
+  version_nombre String   @map("version_nombre") @db.VarChar(30)
+  version_codigo Int      @unique @map("version_codigo")
+  archivo_ruta   String   @map("archivo_ruta") @db.VarChar(255)
+  archivo_nombre String   @map("archivo_nombre") @db.VarChar(180)
+  tamano_bytes   Int      @map("tamano_bytes")
+  sha256         String   @db.VarChar(64)
+  notas          String?  @db.LongText
+  obligatoria    Boolean  @default(false)
+  activa         Boolean  @default(true)
+  descargas      Int      @default(0)
+  subido_por     Int      @map("subido_por")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  subidor        User     @relation("AppMovilSubidor", fields: [subido_por], references: [id])
+
+  @@index([subido_por], map: "app_movil_versiones_subido_por_fkey")
+  @@map("app_movil_versiones")
+}
+
+model DispositivoMovil {
+  id              Int           @id @default(autoincrement())
+  user_id         Int           @map("user_id")
+  device_id       String        @map("device_id") @db.VarChar(120)
+  nombre_equipo   String?       @map("nombre_equipo") @db.VarChar(150)
+  marca_modelo    String?       @map("marca_modelo") @db.VarChar(150)
+  android_version String?       @map("android_version") @db.VarChar(50)
+  app_version     String?       @map("app_version") @db.VarChar(30)
+  ip_ultimo       String?       @map("ip_ultimo") @db.VarChar(60)
+  ultimo_acceso   DateTime      @default(now()) @map("ultimo_acceso")
+  revocado        Boolean       @default(false)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  usuario         User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  sesiones        SesionMovil[]
+
+  @@unique([user_id, device_id])
+  @@index([user_id], map: "dispositivos_moviles_user_id_fkey")
+  @@map("dispositivos_moviles")
+}
+
+model SesionMovil {
+  id             Int              @id @default(autoincrement())
+  dispositivo_id Int              @map("dispositivo_id")
+  refresh_hash   String           @unique @map("refresh_hash") @db.VarChar(128)
+  expira_en      DateTime         @map("expira_en")
+  revocada_en    DateTime?        @map("revocada_en")
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  dispositivo    DispositivoMovil @relation(fields: [dispositivo_id], references: [id], onDelete: Cascade)
+
+  @@index([dispositivo_id], map: "sesiones_moviles_dispositivo_id_fkey")
+  @@map("sesiones_moviles")
+}
+
+model ConfiguracionSistema {
+  id         Int      @id @default(autoincrement())
+  clave      String   @unique @db.VarChar(80)
+  valor_json String   @map("valor_json") @db.LongText
+  updated_by Int?     @map("updated_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  actualizador User?  @relation(fields: [updated_by], references: [id])
+
+  @@index([updated_by], map: "configuraciones_sistema_updated_by_fkey")
+  @@map("configuraciones_sistema")
 }

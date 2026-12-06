@@ -13,6 +13,8 @@ export interface ModalProps {
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
   footer?: React.ReactNode;
+  hideHeader?: boolean;
+  contentClassName?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -23,6 +25,8 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   size = 'md',
   footer,
+  hideHeader = false,
+  contentClassName,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -51,43 +55,45 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-[2px] animate-fadeIn">
       <div
         className={twMerge(
           clsx(
-            'w-full bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden max-h-[92vh] animate-scaleUp',
+            'w-full bg-white dark:bg-[#1f2120] rounded-[6px] shadow-[0_8px_24px_rgba(0,0,0,0.14)] border border-[#edebe9] dark:border-[#2f3130] flex flex-col overflow-hidden max-h-[92vh] animate-scaleUp',
             sizes[size]
           )
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            {title && (
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                {title}
-              </h3>
-            )}
-            {description && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {description}
-              </p>
-            )}
+        {!hideHeader && (
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#edebe9] dark:border-[#2f3130] shrink-0">
+            <div>
+              {title && (
+                <h3 className="text-sm font-bold text-[#1a1c1c] dark:text-[#f1f0ef] leading-tight">
+                  {title}
+                </h3>
+              )}
+              {description && (
+                <p className="text-xs text-[#605e5c] dark:text-[#a19f9d] mt-0.5">
+                  {description}
+                </p>
+              )}
+            </div>
+            <button
+              onClick={onClose}
+              className="text-[#605e5c] hover:text-[#1a1c1c] dark:text-[#a19f9d] dark:hover:text-[#f1f0ef] p-1 rounded-[4px] hover:bg-[#f4f3f2] dark:hover:bg-[#2f3130] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        )}
 
         {/* Content */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1">{children}</div>
+        <div className={twMerge(clsx('p-3.5 sm:p-4 overflow-y-auto flex-1', contentClassName))}>{children}</div>
 
         {/* Footer */}
         {footer && (
-          <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+          <div className="px-4 py-2.5 bg-[#faf9f8] dark:bg-[#252726] border-t border-[#edebe9] dark:border-[#2f3130] flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}
