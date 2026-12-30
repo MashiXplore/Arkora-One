@@ -3,6 +3,8 @@
 // Skill: api-design-principles, nextjs-app-router-patterns
 
 import { NextRequest, NextResponse } from 'next/server';
+import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { agenteArkoraService } from '@/agente-arkora/backend/agente-arkora.service';
 import {
   createAgentePerfilSchema,
@@ -12,6 +14,10 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
+    const session = await verifySession(request);
+    const denied = await requirePermission(session, 'agente-arkora', 'read');
+    if (denied) return denied;
+
     const search = request.nextUrl.searchParams.get('search') || undefined;
     const state = await agenteArkoraService.getAllState(search);
 
@@ -37,6 +43,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await verifySession(request);
+    const denied = await requirePermission(session, 'agente-arkora', 'create');
+    if (denied) return denied;
+
     const body = (await request.json()) as Record<string, unknown>;
     const entityType = (body.entityType as string) || 'perfil';
 

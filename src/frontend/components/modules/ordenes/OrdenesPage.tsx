@@ -13,12 +13,12 @@ import { OrdenCreateModal } from './OrdenCreateModal';
 import { OrdenEditModal } from './OrdenEditModal';
 import { OrdenDetailModal } from './OrdenDetailModal';
 import { OrdenPrintModal } from './OrdenPrintModal';
-import { AsignacionPrintModal } from '@/frontend/components/modules/asignaciones/AsignacionPrintModal';
 import { AsignacionHistoryModal } from '@/frontend/components/modules/asignaciones/AsignacionHistoryModal';
 import { InformeCreateModal } from '@/frontend/components/modules/informes/InformeCreateModal';
 import { InformeDetailModal } from '@/frontend/components/modules/informes/InformeDetailModal';
 import { InformePrintModal } from '@/frontend/components/modules/informes/InformePrintModal';
 import { Plus, EyeOff, BarChart3 } from 'lucide-react';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import type {
   CategoriaOperacionOrden,
   InformeWithRelations,
@@ -54,6 +54,7 @@ export interface OrdenesPageProps {
 }
 
 export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
+  const { canCreate } = useMyPermissions();
   const showMetrics = useSyncExternalStore(
     subscribeMetricsPref,
     getMetricsPrefSnapshot,
@@ -73,9 +74,9 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
   const [editingItem, setEditingItem] = useState<UnifiedOperacionItem | null>(null);
   const [detailItem, setDetailItem] = useState<UnifiedOperacionItem | null>(null);
 
-  // Visores de impresión e historial
+  // Visor PDF unificado (Servicio, Asignación y Bitácora comparten exactamente el mismo formato)
   const [printOrden, setPrintOrden] = useState<OrdenWithRelations | null>(null);
-  const [printActaEquipo, setPrintActaEquipo] = useState<EquipoWithRelations | null>(null);
+  const [printItem, setPrintItem] = useState<UnifiedOperacionItem | null>(null);
   const [historyEquipo, setHistoryEquipo] = useState<EquipoWithRelations | null>(null);
 
   // Informes técnicos vinculados a órdenes de servicio
@@ -83,6 +84,40 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
   const [informeDefaultOrden, setInformeDefaultOrden] = useState<OrdenWithRelations | null>(null);
   const [detailInformeId, setDetailInformeId] = useState<number | null>(null);
   const [printInforme, setPrintInforme] = useState<InformeWithRelations | null>(null);
+
+  const toAsignacionPrintItem = (eq: EquipoWithRelations): UnifiedOperacionItem => ({
+    id: String(eq.id),
+    uid: `asig-${eq.id}`,
+    categoria: 'asignacion',
+    codigo: eq.numero_etiqueta,
+    fecha: String(eq.updatedAt || eq.createdAt),
+    subtipo: 'asignacion',
+    subtipoLabel: 'Asignación / Custodia de Activo',
+    estado: eq.estado_operativo,
+    titulo: `Asignación ${eq.numero_etiqueta}`,
+    detalle: eq.observaciones || 'Custodia institucional de activo TI',
+    observaciones: eq.observaciones || null,
+    equipo: {
+      id: eq.id,
+      numero_etiqueta: eq.numero_etiqueta,
+      numero_serie: eq.numero_serie,
+      imagen: eq.imagen,
+      estado_operativo: eq.estado_operativo,
+      marca: eq.marca,
+      modelo: eq.modelo,
+      tipo_equipo: eq.tipo_equipo,
+    },
+    funcionario: eq.funcionario
+      ? {
+          id: eq.funcionario.id,
+          nombre: eq.funcionario.nombre,
+          cargo: eq.funcionario.cargo?.nombre || null,
+          departamento_area: eq.funcionario.departamento_area || null,
+          agencia: eq.funcionario.agencia?.nombre || null,
+        }
+      : null,
+    equipoOriginal: eq,
+  });
 
   const handleToggleMetrics = () => {
     if (typeof window !== 'undefined') {
@@ -141,15 +176,17 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          <Button
-            id="btn-new-orden"
-            variant="primary"
-            size="sm"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            onClick={() => setIsCreateOpen(true)}
-          >
-            Nueva Orden
-          </Button>
+          {canCreate('work-orders') && (
+            <Button
+              id="btn-new-orden"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateOpen(true)}
+            >
+              Nueva Orden
+            </Button>
+          )}
         </div>
       </div>
 
@@ -177,8 +214,18 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
         estadoFilter={estadoFilter}
         onViewDetail={(item) => setDetailItem(item)}
         onEdit={(item) => setEditingItem(item)}
-        onPrintOrden={(ord) => setPrintOrden(ord)}
-        onPrintActa={(eq) => setPrintActaEquipo(eq)}
+        onPrintOrden={(ord) => {
+          setPrintItem(null);
+          setPrintOrden(ord);
+        }}
+        onPrintActa={(eq) => {
+          setPrintOrden(null);
+          setPrintItem(toAsignacionPrintItem(eq));
+        }}
+        onPrintItem={(item) => {
+          setPrintOrden(item.categoria === 'servicio' ? item.ordenOriginal ?? null : null);
+          setPrintItem(item);
+        }}
         onViewCustodiaHistory={(eq) => setHistoryEquipo(eq)}
         onCreateInforme={(ord) => {
           setInformeDefaultOrden(ord);
@@ -208,8 +255,14 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
         onClose={() => setDetailItem(null)}
         item={detailItem}
         onEdit={(item) => setEditingItem(item)}
-        onPrintOrden={(ord) => setPrintOrden(ord)}
-        onPrintActa={(eq) => setPrintActaEquipo(eq)}
+        onPrintOrden={(ord) => {
+          setPrintItem(null);
+          setPrintOrden(ord);
+        }}
+        onPrintActa={(eq) => {
+          setPrintOrden(null);
+          setPrintItem(toAsignacionPrintItem(eq));
+        }}
         onViewCustodiaHistory={(eq) => setHistoryEquipo(eq)}
         onCreateInforme={(ord) => {
           setDetailItem(null);
@@ -222,18 +275,15 @@ export function OrdenesPage({ initialCategoria = '' }: OrdenesPageProps) {
         }}
       />
 
-      {/* Visor PDF de Orden de Servicio */}
+      {/* Visor PDF Único Unificado (Servicio / Asignación / Bitácora) */}
       <OrdenPrintModal
-        isOpen={Boolean(printOrden)}
-        onClose={() => setPrintOrden(null)}
+        isOpen={Boolean(printOrden || printItem)}
+        onClose={() => {
+          setPrintOrden(null);
+          setPrintItem(null);
+        }}
         orden={printOrden}
-      />
-
-      {/* Visor PDF de Acta de Asignación / Custodia */}
-      <AsignacionPrintModal
-        isOpen={Boolean(printActaEquipo)}
-        onClose={() => setPrintActaEquipo(null)}
-        equipo={printActaEquipo}
+        item={printItem}
       />
 
       {/* Historial de Custodia de Equipo */}

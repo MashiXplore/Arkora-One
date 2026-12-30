@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useInformes, useDeleteInforme } from '@/frontend/hooks/useOrdenes';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Column, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import {
   FileText,
@@ -41,6 +42,9 @@ export function InformesTable({
 }: InformesTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditInforme = canUpdate('informes');
+  const canDeleteInforme = canDelete('informes');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -249,7 +253,7 @@ export function InformesTable({
             <Eye className="w-3.5 h-3.5" />
           </Button>
 
-          {onEdit && (
+          {onEdit && canEditInforme && (
             <Button
               variant="ghost"
               size="sm"
@@ -271,15 +275,17 @@ export function InformesTable({
             <Printer className="w-3.5 h-3.5" />
           </Button>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setItemToDelete(row)}
-            title="Eliminar informe"
-            className="h-7 w-7 p-1 text-slate-400 hover:text-rose-600"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-          </Button>
+          {canDeleteInforme && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setItemToDelete(row)}
+              title="Eliminar informe"
+              className="h-7 w-7 p-1 text-slate-400 hover:text-rose-600"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+            </Button>
+          )}
         </div>
       ),
     },

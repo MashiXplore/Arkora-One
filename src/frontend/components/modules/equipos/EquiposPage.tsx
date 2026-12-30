@@ -14,10 +14,13 @@ import { MarcasTab } from './MarcasTab';
 import { TiposEquipoTab } from './TiposEquipoTab';
 import { ModelosTab } from './ModelosTab';
 import { Breadcrumbs, Button, Tabs } from '@/frontend/components/ui';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Plus, Laptop, Layers, Cpu, EyeOff, BarChart3 } from 'lucide-react';
 import type { EquipoWithRelations } from '@/types/equipo.types';
 
 export function EquiposPage() {
+  const { canCreate } = useMyPermissions();
+  const canCreateInventory = canCreate('inventory');
   const [activeTab, setActiveTab] = useState('equipos');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isCreateMarcaOpen, setIsCreateMarcaOpen] = useState(false);
@@ -92,7 +95,7 @@ export function EquiposPage() {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          {activeTab === 'equipos' && (
+          {canCreateInventory && activeTab === 'equipos' && (
             <Button
               id="btn-new-equipo"
               variant="primary"
@@ -104,7 +107,7 @@ export function EquiposPage() {
             </Button>
           )}
 
-          {activeTab === 'marcas' && (
+          {canCreateInventory && activeTab === 'marcas' && (
             <Button
               id="btn-new-marca"
               variant="primary"
@@ -116,7 +119,7 @@ export function EquiposPage() {
             </Button>
           )}
 
-          {activeTab === 'tipos' && (
+          {canCreateInventory && activeTab === 'tipos' && (
             <Button
               id="btn-new-tipo"
               variant="primary"
@@ -128,7 +131,7 @@ export function EquiposPage() {
             </Button>
           )}
 
-          {activeTab === 'modelos' && (
+          {canCreateInventory && activeTab === 'modelos' && (
             <Button
               id="btn-new-modelo"
               variant="primary"

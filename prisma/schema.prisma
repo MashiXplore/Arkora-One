@@ -279,6 +279,7 @@ model Orden {
 
 model Informe {
   id                Int      @id @default(autoincrement())
+  numero_informe    String?  @unique @map("numero_informe") @db.VarChar(30)
   tipo_informe      String   @map("tipo_informe") @db.VarChar(100)
   titulo            String   @db.VarChar(200)
   descripcion       String?  @db.Text

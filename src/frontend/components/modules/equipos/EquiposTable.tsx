@@ -6,6 +6,7 @@
 
 import { useState, useEffect } from 'react';
 import { useEquipos, useDeleteEquipo } from '@/frontend/hooks/useEquipos';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import { Edit2, Trash2, ChevronLeft, ChevronRight, Laptop, User, Tag, Calendar } from 'lucide-react';
 import type { EquipoWithRelations, EstadoOperativoType } from '@/types/equipo.types';
@@ -30,6 +31,9 @@ export function EquiposTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [itemToDelete, setItemToDelete] = useState<EquipoWithRelations | null>(null);
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditEquipo = canUpdate('inventory');
+  const canDeleteEquipo = canDelete('inventory');
 
   // Sincronizar pageSize tras la hidratación segura en cliente
   useEffect(() => {
@@ -240,20 +244,24 @@ export function EquiposTable({
       minWidth: 70,
       cell: (row: EquipoWithRelations) => (
         <div className="flex items-center gap-1 justify-end">
-          <button
-            onClick={() => onEdit(row)}
-            title="Editar equipo"
-            className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#0078d4] hover:bg-[#eff6fc] dark:hover:bg-[#002e5a]/40 transition-colors cursor-pointer"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setItemToDelete(row)}
-            title="Eliminar equipo"
-            className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#d83b01] hover:bg-[#fde7e9] dark:hover:bg-[#d83b01]/20 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {canEditEquipo && (
+            <button
+              onClick={() => onEdit(row)}
+              title="Editar equipo"
+              className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#0078d4] hover:bg-[#eff6fc] dark:hover:bg-[#002e5a]/40 transition-colors cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {canDeleteEquipo && (
+            <button
+              onClick={() => setItemToDelete(row)}
+              title="Eliminar equipo"
+              className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#d83b01] hover:bg-[#fde7e9] dark:hover:bg-[#d83b01]/20 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       ),
     },

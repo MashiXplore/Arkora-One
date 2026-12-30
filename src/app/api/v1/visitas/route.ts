@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { visitaService } from '@/backend/services/visita.service';
 import { createVisitaSchema } from '@/backend/validators/visita.validator';
 import {
@@ -16,7 +17,8 @@ import type { EstadoVisita, VisitaFilters } from '@/types/visita.types';
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    if (!session) return unauthorizedResponse();
+    const denied = await requirePermission(session, 'visitas', 'read');
+    if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
@@ -53,6 +55,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await verifySession();
+    const denied = await requirePermission(session, 'visitas', 'create');
+    if (denied) return denied;
     if (!session) return unauthorizedResponse();
 
     const body = await request.json();

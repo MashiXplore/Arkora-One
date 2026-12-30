@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Sidebar } from '@/frontend/components/layout/Sidebar';
 import { Navbar } from '@/frontend/components/layout/Navbar';
+import { RoutePermissionGuard } from '@/frontend/components/layout/RoutePermissionGuard';
 
 export default function DashboardLayout({
   children,
@@ -30,7 +31,7 @@ export default function DashboardLayout({
       <div className="flex-1 flex flex-col min-w-0">
         <Navbar onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)} />
         <main className="flex-1 w-full max-w-[1600px] mx-auto p-3.5 sm:p-5">
-          {children}
+          <RoutePermissionGuard>{children}</RoutePermissionGuard>
         </main>
       </div>
     </div>

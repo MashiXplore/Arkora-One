@@ -15,6 +15,7 @@ import {
   useDeleteBitacora,
   useUpdateBitacora,
 } from '@/frontend/hooks/useBitacora';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Column, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import {
   Edit2,
@@ -75,6 +76,7 @@ export interface OrdenesTableProps {
   onEdit: (item: UnifiedOperacionItem) => void;
   onPrintOrden: (orden: OrdenWithRelations) => void;
   onPrintActa: (equipo: EquipoWithRelations) => void;
+  onPrintItem?: (item: UnifiedOperacionItem) => void;
   onViewCustodiaHistory: (equipo: EquipoWithRelations) => void;
   onCreateInforme: (orden: OrdenWithRelations) => void;
   onViewInforme: (informeId: number) => void;
@@ -89,10 +91,16 @@ export function OrdenesTable({
   onEdit,
   onPrintOrden,
   onPrintActa,
+  onPrintItem,
   onViewCustodiaHistory,
   onCreateInforme,
   onViewInforme,
 }: OrdenesTableProps) {
+  const { canCreate, canUpdate, canDelete } = useMyPermissions();
+  const canEditOrder = canUpdate('work-orders');
+  const canDeleteOrder = canDelete('work-orders');
+  const canEmitInforme = canCreate('informes') || canCreate('work-orders');
+
   const filterSignature = `${search}|${categoriaFilter}|${subtipoFilter}|${estadoFilter}`;
   const [paginationState, setPaginationState] = useState<{ sig: string; page: number }>({
     sig: filterSignature,
@@ -437,7 +445,7 @@ export function OrdenesTable({
                 Ver Informe
               </button>
             )}
-            {ord && !ord.informe && !isOrdenClosed && (
+            {ord && !ord.informe && !isOrdenClosed && canEmitInforme && (
               <button
                 type="button"
                 onClick={() => onCreateInforme(ord)}
@@ -464,7 +472,7 @@ export function OrdenesTable({
 
           return (
             <div className="flex items-center justify-end gap-0.5">
-              {!isClosed && (
+              {!isClosed && canEditOrder && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -478,8 +486,8 @@ export function OrdenesTable({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => onPrintOrden(ord)}
-                title="Imprimir ficha"
+                onClick={() => (onPrintItem ? onPrintItem(row) : onPrintOrden(ord))}
+                title="Imprimir PDF"
                 className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#107c10]"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -493,24 +501,28 @@ export function OrdenesTable({
               >
                 <Eye className="w-3.5 h-3.5" />
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(row)}
-                title="Editar orden"
-                className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#d83b01]"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setItemToDelete(row)}
-                title="Eliminar orden"
-                className="h-7 w-7 p-1 text-[#ba1a1a] hover:bg-[#fde7e9]/60"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
+              {canEditOrder && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onEdit(row)}
+                  title="Editar orden"
+                  className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#d83b01]"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </Button>
+              )}
+              {canDeleteOrder && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setItemToDelete(row)}
+                  title="Eliminar orden"
+                  className="h-7 w-7 p-1 text-[#ba1a1a] hover:bg-[#fde7e9]/60"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+              )}
             </div>
           );
         }
@@ -519,15 +531,17 @@ export function OrdenesTable({
           const eq = row.equipoOriginal;
           return (
             <div className="flex items-center justify-end gap-0.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(row)}
-                title="Reasignar o devolver equipo"
-                className="h-7 w-7 p-1 text-[#0078d4] hover:bg-[#eff6fc]"
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5" />
-              </Button>
+              {canEditOrder && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onEdit(row)}
+                  title="Reasignar o devolver equipo"
+                  className="h-7 w-7 p-1 text-[#0078d4] hover:bg-[#eff6fc]"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -540,8 +554,8 @@ export function OrdenesTable({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => onPrintActa(eq)}
-                title="Imprimir Acta de Entrega"
+                onClick={() => (onPrintItem ? onPrintItem(row) : onPrintActa(eq))}
+                title="Imprimir PDF"
                 className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#107c10]"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -559,33 +573,9 @@ export function OrdenesTable({
           );
         }
 
-        // bitacora
-        const isPrestado = row.estado === 'prestado';
-        const isActivoOLab = row.estado === 'en_laboratorio' || row.estado === 'activo';
+        // bitacora (sin botón de cerrar; solo cerrar orden en filas de servicio)
         return (
           <div className="flex items-center justify-end gap-0.5">
-            {isPrestado && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setItemToClose({ item: row, mode: 'bit_devuelto' })}
-                title="Marcar préstamo como devuelto"
-                className="h-7 w-7 p-1 text-[#107c10] hover:bg-[#dff6dd]/60"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </Button>
-            )}
-            {isActivoOLab && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setItemToClose({ item: row, mode: 'bit_finalizado' })}
-                title="Finalizar movimiento"
-                className="h-7 w-7 p-1 text-[#107c10] hover:bg-[#dff6dd]/60"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              </Button>
-            )}
             <Link
               href={`/incidents?equipoId=${row.equipo.id}`}
               className="inline-flex items-center justify-center h-7 w-7 p-1 rounded-[4px] text-[#0078d4] hover:bg-[#eff6fc] transition-colors"
@@ -596,30 +586,43 @@ export function OrdenesTable({
             <Button
               variant="ghost"
               size="sm"
+              onClick={() => onPrintItem?.(row)}
+              title="Imprimir PDF"
+              className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#107c10]"
+            >
+              <Printer className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => onViewDetail(row)}
               title="Ver detalle"
               className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#0078d4]"
             >
               <Eye className="w-3.5 h-3.5" />
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onEdit(row)}
-              title="Editar registro"
-              className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#d83b01]"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setItemToDelete(row)}
-              title="Eliminar registro"
-              className="h-7 w-7 p-1 text-[#ba1a1a] hover:bg-[#fde7e9]/60"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
+            {canEditOrder && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onEdit(row)}
+                title="Editar registro"
+                className="h-7 w-7 p-1 text-[#605e5c] hover:text-[#d83b01]"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </Button>
+            )}
+            {canDeleteOrder && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setItemToDelete(row)}
+                title="Eliminar registro"
+                className="h-7 w-7 p-1 text-[#ba1a1a] hover:bg-[#fde7e9]/60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
+            )}
           </div>
         );
       },

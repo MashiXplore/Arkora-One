@@ -6,6 +6,7 @@
 
 import { useState, useEffect } from 'react';
 import { useFuncionarios, useDeleteFuncionario } from '@/frontend/hooks/useFuncionarios';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Column, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import { Edit2, Trash2, ChevronLeft, ChevronRight, Mail, Phone, Building2 } from 'lucide-react';
 import type { FuncionarioWithRelations } from '@/types/funcionario.types';
@@ -30,6 +31,9 @@ export function FuncionariosTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [itemToDelete, setItemToDelete] = useState<FuncionarioWithRelations | null>(null);
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditFunc = canUpdate('funcionarios');
+  const canDeleteFunc = canDelete('funcionarios');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -176,24 +180,28 @@ export function FuncionariosTable({
       minWidth: 70,
       cell: (row: FuncionarioWithRelations) => (
         <div className="flex items-center gap-0.5 justify-end">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit(row)}
-            title="Editar funcionario"
-            className="h-7 w-7 p-1"
-          >
-            <Edit2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setItemToDelete(row)}
-            title="Eliminar funcionario"
-            className="h-7 w-7 p-1"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-          </Button>
+          {canEditFunc && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(row)}
+              title="Editar funcionario"
+              className="h-7 w-7 p-1"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+            </Button>
+          )}
+          {canDeleteFunc && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setItemToDelete(row)}
+              title="Eliminar funcionario"
+              className="h-7 w-7 p-1"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+            </Button>
+          )}
         </div>
       ),
     },

@@ -4,7 +4,13 @@
 
 import type { ApiResponse } from '@/types/api.types';
 import type { AuthSession, UserDTO } from '@/types/user.types';
+import type { PermisoModuloItem } from '@/types/app-movil.types';
 import type { LoginInput, UpdateMeInput } from '@/backend/validators/user.validator';
+
+export interface MyPermissionsResponse {
+  user: AuthSession;
+  permisos: PermisoModuloItem[];
+}
 
 export const authService = {
   /** Inicia sesión */
@@ -33,6 +39,15 @@ export const authService = {
     const res = await fetch('/api/v1/auth/me');
     if (!res.ok) return null;
     const json: ApiResponse<AuthSession> = await res.json();
+    if (!json.success) return null;
+    return json.data;
+  },
+
+  /** Obtiene la sesión actual junto con la matriz efectiva de permisos del rol */
+  async getMyPermissions(): Promise<MyPermissionsResponse | null> {
+    const res = await fetch('/api/v1/auth/me/permisos');
+    if (!res.ok) return null;
+    const json: ApiResponse<MyPermissionsResponse> = await res.json();
     if (!json.success) return null;
     return json.data;
   },

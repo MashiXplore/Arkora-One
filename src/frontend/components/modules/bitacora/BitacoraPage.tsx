@@ -11,6 +11,7 @@ import { BitacoraFilters } from './BitacoraFilters';
 import { BitacoraTable } from './BitacoraTable';
 import { BitacoraCreateModal } from './BitacoraCreateModal';
 import { BitacoraEditModal } from './BitacoraEditModal';
+import { BitacoraPrintModal } from './BitacoraPrintModal';
 import {
   BookOpen,
   HandHelping,
@@ -30,6 +31,7 @@ export function BitacoraPage() {
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingEvento, setEditingEvento] = useState<BitacoraEventoWithRelations | null>(null);
+  const [printingEvento, setPrintingEvento] = useState<BitacoraEventoWithRelations | null>(null);
 
   const [search, setSearch] = useState('');
   const [tipoFilter, setTipoFilter] = useState('');
@@ -164,6 +166,7 @@ export function BitacoraPage() {
         tipoFilter={tipoFilter}
         estadoFilter={estadoFilter}
         onEdit={(ev) => setEditingEvento(ev)}
+        onPrint={(ev) => setPrintingEvento(ev)}
       />
 
       <BitacoraCreateModal
@@ -175,6 +178,12 @@ export function BitacoraPage() {
         isOpen={Boolean(editingEvento)}
         evento={editingEvento}
         onClose={() => setEditingEvento(null)}
+      />
+
+      <BitacoraPrintModal
+        isOpen={Boolean(printingEvento)}
+        evento={printingEvento}
+        onClose={() => setPrintingEvento(null)}
       />
     </div>
   );

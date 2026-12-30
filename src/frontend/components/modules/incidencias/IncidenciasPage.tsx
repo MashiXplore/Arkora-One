@@ -19,9 +19,11 @@ import {
   BarChart3,
   EyeOff,
 } from 'lucide-react';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import type { IncidenciaWithRelations } from '@/types/incidencia.types';
 
 export function IncidenciasPage() {
+  const { canCreate } = useMyPermissions();
   const [activeTab, setActiveTab] = useState<'lista' | 'historial'>('lista');
   const [showMetrics, setShowMetrics] = useState(false);
 
@@ -101,15 +103,17 @@ export function IncidenciasPage() {
             </Button>
           )}
 
-          <Button
-            id="btn-nueva-incidencia"
-            variant="primary"
-            size="sm"
-            onClick={() => setIsCreateOpen(true)}
-            leftIcon={<Plus className="w-4 h-4" />}
-          >
-            Nueva Incidencia
-          </Button>
+          {canCreate('incidents') && (
+            <Button
+              id="btn-nueva-incidencia"
+              variant="primary"
+              size="sm"
+              onClick={() => setIsCreateOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Nueva Incidencia
+            </Button>
+          )}
         </div>
       </div>
 

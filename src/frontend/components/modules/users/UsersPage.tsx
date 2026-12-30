@@ -11,14 +11,18 @@ import { UsersFilters } from './UsersFilters';
 import { UsersTable } from './UsersTable';
 import { UserCreateModal } from './UserCreateModal';
 import { UserEditModal } from './UserEditModal';
+import { RoleCreateModal } from './RoleCreateModal';
 import { RolesPermissionsTab } from './RolesPermissionsTab';
 import { Breadcrumbs, Button, Tabs } from '@/frontend/components/ui';
-import { UserPlus, Users as UsersIcon, ShieldCheck, EyeOff, BarChart3 } from 'lucide-react';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
+import { UserPlus, Users as UsersIcon, ShieldCheck, ShieldPlus, EyeOff, BarChart3 } from 'lucide-react';
 import type { UserWithRole } from '@/types/user.types';
 
 export function UsersPage() {
+  const { isAdmin, canCreate } = useMyPermissions();
   const [activeTab, setActiveTab] = useState('users');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCreateRoleOpen, setIsCreateRoleOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserWithRole | null>(null);
 
   const [showMetrics, setShowMetrics] = useState<boolean>(false);
@@ -74,7 +78,7 @@ export function UsersPage() {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          {activeTab === 'users' && (
+          {activeTab === 'users' && canCreate('users') && (
             <Button
               id="btn-new-user"
               variant="primary"
@@ -83,6 +87,18 @@ export function UsersPage() {
               onClick={() => setIsCreateOpen(true)}
             >
               Nuevo Usuario
+            </Button>
+          )}
+
+          {activeTab === 'permissions' && (isAdmin || canCreate('users')) && (
+            <Button
+              id="btn-new-role"
+              variant="primary"
+              size="sm"
+              leftIcon={<ShieldPlus className="w-3.5 h-3.5" />}
+              onClick={() => setIsCreateRoleOpen(true)}
+            >
+              Nuevo Rol
             </Button>
           )}
         </div>
@@ -129,6 +145,12 @@ export function UsersPage() {
         isOpen={Boolean(editingUser)}
         user={editingUser}
         onClose={() => setEditingUser(null)}
+      />
+
+      {/* Modal de creación de rol personalizado */}
+      <RoleCreateModal
+        isOpen={isCreateRoleOpen}
+        onClose={() => setIsCreateRoleOpen(false)}
       />
     </div>
   );

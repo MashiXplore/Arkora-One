@@ -15,12 +15,8 @@ import { updatePermissionSchema } from '@/backend/validators/role.validator';
 export async function GET() {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'read');
+    if (denied) return denied;
 
     const rolesPermissions = await roleService.getPermissionsMatrix();
     return NextResponse.json({
@@ -60,6 +56,11 @@ export async function PUT(request: NextRequest) {
       message: 'Permiso actualizado correctamente',
     });
   } catch (error) {
+    if (error instanceof Error && error.message.includes(':')) {
+      const [code, message] = error.message.split(':');
+      const status = code === 'FORBIDDEN' ? 403 : code === 'NOT_FOUND' ? 404 : 400;
+      return NextResponse.json({ success: false, error: { code, message } }, { status });
+    }
     console.error('[PUT /api/v1/permissions]', error);
     return NextResponse.json(
       { success: false, error: { code: 'SERVER_ERROR', message: 'Error interno del servidor' } },

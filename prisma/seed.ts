@@ -4,9 +4,9 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 iniciando seed de base de datos...');
+  console.log('🌱 Iniciando seed de base de datos...');
 
-  // 1. Roles por defecto
+  // 1. Roles base del sistema
   const adminRole = await prisma.role.upsert({
     where: { name: 'Administrador' },
     update: {},
@@ -16,7 +16,7 @@ async function main() {
     },
   });
 
-  const tecnicoRole = await prisma.role.upsert({
+  await prisma.role.upsert({
     where: { name: 'Técnico' },
     update: {},
     create: {
@@ -25,46 +25,50 @@ async function main() {
     },
   });
 
-  const supervisorRole = await prisma.role.upsert({
+  await prisma.role.upsert({
     where: { name: 'Supervisor' },
     update: {},
     create: {
       name: 'Supervisor',
-      description: 'Supervisión de asignaciones e informes',
+      description: 'Supervisión de asignaciones, órdenes e informes',
     },
   });
 
-  const solicitanteRole = await prisma.role.upsert({
+  await prisma.role.upsert({
     where: { name: 'Solicitante' },
     update: {},
     create: {
       name: 'Solicitante',
-      description: 'Empleado que reporta incidencias y consulta sus equipos',
+      description: 'Usuario que reporta incidencias y solicita soporte técnico',
     },
   });
 
   console.log('✅ Roles creados/verificados');
 
-  // 2. Módulos por defecto
+  // 2. Catálogo canónico de los 12 módulos del sistema
   const modules = [
-    { name: 'Usuarios', slug: 'users', description: 'Gestión de usuarios y roles' },
-    { name: 'Inventario', slug: 'inventory', description: 'Gestión de equipos informáticos' },
-    { name: 'Asignaciones', slug: 'assignments', description: 'Asignación de equipos a personal' },
-    { name: 'Incidencias', slug: 'incidents', description: 'Reporte, seguimiento de fallas e histórico integral de equipos' },
-    { name: 'Órdenes de Servicio', slug: 'work-orders', description: 'Mantenimientos preventivos y correctivos' },
-    { name: 'Bitácora Técnica', slug: 'bitacora', description: 'Registro de movimientos internos, laboratorio, préstamos y trasvases de hardware' },
+    { name: 'Dashboard', slug: 'dashboard', description: 'Panel principal de métricas ejecutivas y actividad TI' },
+    { name: 'Usuarios y Roles', slug: 'users', description: 'Gestión de usuarios, roles y matriz de permisos RBAC' },
+    { name: 'Funcionarios', slug: 'funcionarios', description: 'Directorio institucional de funcionarios, agencias y cargos' },
+    { name: 'Equipo', slug: 'inventory', description: 'Inventario de parque informático, marcas, tipos y modelos' },
+    { name: 'Agente Arkora', slug: 'agente-arkora', description: 'Telemetría en tiempo real, nodos y control remoto de equipos' },
+    { name: 'Órdenes de Servicio', slug: 'work-orders', description: 'Órdenes técnicas, asignaciones de custodia y bitácora interna' },
+    { name: 'Informes Técnicos', slug: 'informes', description: 'Emisión e impresión de informes técnicos oficiales' },
+    { name: 'Incidencias', slug: 'incidents', description: 'Reporte de fallas e histórico integral 360° de equipos' },
     { name: 'Visitas a Agencias', slug: 'visitas', description: 'Registro de visitas técnicas a agencias e informes PDF' },
     { name: 'App Móvil', slug: 'app-movil', description: 'Administración de versiones APK, descargas QR y dispositivos Android' },
+    { name: 'Reportes', slug: 'reports', description: 'Generación y exportación de reportes consolidados' },
+    { name: 'Configuración', slug: 'settings', description: 'Parámetros institucionales, logos y firmas corporativas' },
   ];
 
   for (const mod of modules) {
     const createdMod = await prisma.module.upsert({
       where: { slug: mod.slug },
-      update: {},
+      update: { name: mod.name, description: mod.description },
       create: mod,
     });
 
-    // Asignar permisos completos al Admin
+    // Permisos completos garantizados para Administrador
     await prisma.rolePermission.upsert({
       where: {
         roleId_moduleId: {

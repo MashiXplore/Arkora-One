@@ -420,7 +420,27 @@ export function InstitucionTab({ initialInstitucion, onSave }: InstitucionTabPro
             label="Sede / País"
             value={data.ciudad}
             onChange={(e) => setData({ ...data, ciudad: e.target.value })}
-            placeholder="Ej. Bolivia"
+            placeholder="Bolivia"
+          />
+        </div>
+
+        <div>
+          <Input
+            id="cfg-inst-sitioweb"
+            label="Sitio Web Institucional"
+            value={data.sitioWeb ?? ''}
+            onChange={(e) => setData({ ...data, sitioWeb: e.target.value })}
+            placeholder="www.diaconia.org.bo"
+          />
+        </div>
+
+        <div>
+          <Input
+            id="cfg-inst-telefono"
+            label="Teléfono Institucional"
+            value={data.telefono ?? ''}
+            onChange={(e) => setData({ ...data, telefono: e.target.value })}
+            placeholder=""
           />
         </div>
       </div>

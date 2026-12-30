@@ -14,6 +14,7 @@ import { VisitaPrintModal } from './VisitaPrintModal';
 import { VisitaCierreModal } from './VisitaCierreModal';
 import { useVisitaById } from '@/frontend/hooks/useVisitas';
 import { Plus, BarChart3, EyeOff } from 'lucide-react';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import type { VisitaAgenciaWithRelations } from '@/types/visita.types';
 
 const METRICS_STORAGE_KEY = 'arkora_metrics_visible_visitas';
@@ -37,6 +38,7 @@ function getMetricsServerSnapshot(): boolean {
 }
 
 export function VisitasPage() {
+  const { canCreate } = useMyPermissions();
   const showMetrics = useSyncExternalStore(
     subscribeMetricsPref,
     getMetricsSnapshot,
@@ -105,15 +107,17 @@ export function VisitasPage() {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          <Button
-            id="btn-nueva-visita"
-            variant="primary"
-            size="sm"
-            onClick={() => setIsCreateOpen(true)}
-            leftIcon={<Plus className="w-4 h-4" />}
-          >
-            Nueva Visita
-          </Button>
+          {canCreate('visitas') && (
+            <Button
+              id="btn-nueva-visita"
+              variant="primary"
+              size="sm"
+              onClick={() => setIsCreateOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+            >
+              Nueva Visita
+            </Button>
+          )}
         </div>
       </div>
 

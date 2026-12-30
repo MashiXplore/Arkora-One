@@ -1,6 +1,6 @@
 // src/frontend/components/modules/ordenes/OrdenPrintModal.tsx
-// Ficha / Acta Oficial de Orden de Servicio Técnico TI con diseño corporativo institucional
-// Cumple con la Regla 14 de AGENTS.md: Estándar Visual de Documentos y Visores PDF con PDF real descargable en tamaño Carta (Letter)
+// Ficha Oficial Única de Orden (Servicio Técnico, Asignación/Custodia y Bitácora Técnica)
+// Cumple estándar arkora-pdf-design (#10263F, 1 sola hoja Carta vertical)
 
 'use client';
 
@@ -9,123 +9,310 @@ import { Modal, Button, showToast } from '@/frontend/components/ui';
 import {
   Download,
   Eye,
-  User,
-  Laptop,
-  FileText,
-  MapPin,
-  Globe,
-  Phone,
-  Mail,
-  Briefcase,
-  Building2,
-  Hash,
-  Cpu,
-  Wrench,
   Calendar,
   CheckCircle2,
-  Clock,
+  User,
+  Wrench,
+  Briefcase,
+  Phone,
+  Building2,
+  MapPin,
+  Mail,
+  Tag,
+  Laptop,
+  Hash,
+  Settings,
+  AlertTriangle,
+  Eye as EyeIcon,
 } from 'lucide-react';
-import type { OrdenWithRelations } from '@/types/orden.types';
-import { DEFAULT_CONFIG } from '@/types/config.types';
+import type { OrdenWithRelations, UnifiedOperacionItem } from '@/types/orden.types';
 import { useConfig } from '@/frontend/hooks/useConfig';
 import {
   downloadElementAsPdf,
   downloadPdfBlob,
-  openElementPdfPreview,
   generateElementPdfBlobUrl,
 } from '@/frontend/utils/pdfGenerator';
+import { calcularAntiguedad, formatPdfDate } from '@/frontend/utils/antiguedad';
+import {
+  CorporatePdfShell,
+  PdfSectionBar,
+  PdfFieldCell,
+  PdfAutoFitBox,
+  PdfSignatureGrid,
+  type PdfSignatureItem,
+} from '@/frontend/components/pdf';
 
 export interface OrdenPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
-  orden: OrdenWithRelations | null;
+  orden?: OrdenWithRelations | null;
+  item?: UnifiedOperacionItem | null;
+}
+
+const iconDark = { size: 12, strokeWidth: 1.25, color: '#000000' };
+const iconLight = { size: 11, strokeWidth: 1.35, color: '#FFFFFF' };
+
+function formatServicioLabel(tipo: string): string {
+  switch (tipo) {
+    case 'instalacion':
+      return 'Software (S.O., programas, config.)';
+    case 'reparacion':
+      return 'Hardware (componentes, reparación)';
+    case 'mantenimiento_preventivo':
+      return 'Mantenimiento Preventivo';
+    case 'mantenimiento_correctivo':
+      return 'Mantenimiento Correctivo';
+    case 'diagnostico':
+      return 'Diagnóstico General';
+    default:
+      return tipo.replace(/_/g, ' ');
+  }
+}
+
+function parseObservacionesList(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    return raw
+      .split(/\r?\n|·/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function parseSpecsObject(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    if (typeof raw === 'string') {
+      const parsed: unknown = JSON.parse(raw);
+      return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+    }
+    if (typeof raw === 'object') {
+      return raw as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+interface NormalizedOrdenPdfData {
+  tituloBarra: string;
+  codigo: string;
+  fecha: string | Date | null;
+  estado: string;
+  recepcionadoPor: string;
+  tecnicoAsignado: string;
+  solicitante: string;
+  cargo: string;
+  telefono: string;
+  sucursal: string;
+  agenciaArea: string;
+  correo: string;
+  equipoCodigo: string;
+  equipoTipo: string;
+  equipoMarcaModelo: string;
+  equipoSerie: string;
+  equipoImagen: string | null;
+  equipoFechaIngreso: string | Date | null;
+  categoriaLabel: string;
+  descripcionFalla: string;
+  observaciones: string[];
+  solucionAplicada: string;
+}
+
+function normalizeOrdenData(
+  orden?: OrdenWithRelations | null,
+  item?: UnifiedOperacionItem | null,
+): NormalizedOrdenPdfData | null {
+  // Caso 1: Orden de Servicio directa (o fila servicio en tabla unificada)
+  const ord = orden || item?.ordenOriginal || null;
+  if (ord) {
+    const specs = parseSpecsObject(ord.especificaciones);
+    const observaciones = parseObservacionesList(specs?.observaciones);
+    const solucionDirecta =
+      specs && typeof specs.solucion_aplicada === 'string' ? specs.solucion_aplicada.trim() : '';
+    const solucion = solucionDirecta || ord.informe?.solucion_aplicada?.trim() || '';
+    return {
+      tituloBarra: `ORDEN DE SERVICIO ${ord.numero_orden}`,
+      codigo: ord.numero_orden,
+      fecha: ord.fecha,
+      estado: ord.estado.replace(/_/g, ' ').toUpperCase(),
+      recepcionadoPor: ord.recepcionista?.name || '—',
+      tecnicoAsignado: ord.tecnico?.name || 'Sin asignar',
+      solicitante: ord.funcionario?.nombre || '—',
+      cargo: ord.funcionario?.cargo?.nombre || '—',
+      telefono: ord.funcionario?.telefono || '—',
+      sucursal: ord.funcionario?.agencia?.sucursal?.nombre || '—',
+      agenciaArea: [ord.funcionario?.agencia?.nombre, ord.funcionario?.departamento_area]
+        .filter(Boolean)
+        .join(' · ') || '—',
+      correo: ord.funcionario?.correo || '—',
+      equipoCodigo: ord.equipo?.numero_etiqueta || '—',
+      equipoTipo: ord.equipo?.tipo_equipo?.nombre || '—',
+      equipoMarcaModelo: [ord.equipo?.marca?.nombre, ord.equipo?.modelo?.nombre]
+        .filter(Boolean)
+        .join(' · ') || '—',
+      equipoSerie: ord.equipo?.numero_serie || '—',
+      equipoImagen: ord.equipo?.imagen || null,
+      equipoFechaIngreso: ord.equipo?.fecha_ingreso || null,
+      categoriaLabel: formatServicioLabel(ord.tipo_servicio),
+      descripcionFalla: ord.diagnostico_inicial?.trim() || '—',
+      observaciones,
+      solucionAplicada: solucion || '—',
+    };
+  }
+
+  // Caso 2: Asignación / Custodia (mismo formato exacto de Orden)
+  if (item?.categoria === 'asignacion' && item.equipoOriginal) {
+    const eq = item.equipoOriginal;
+    const func = eq.funcionario;
+    const specs = parseSpecsObject(eq.especificaciones);
+    const specsLines = specs
+      ? Object.entries(specs)
+          .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object' && String(v).trim() !== '')
+          .map(([k, v]) => `${k.replace(/_/g, ' ').toUpperCase()}: ${String(v)}`)
+      : [];
+    const obsList = parseObservacionesList(eq.observaciones);
+    return {
+      tituloBarra: `ORDEN DE ASIGNACIÓN ${item.codigo}`,
+      codigo: item.codigo,
+      fecha: item.fecha || eq.updatedAt || eq.createdAt,
+      estado: (eq.estado_operativo || 'asignado').replace(/_/g, ' ').toUpperCase(),
+      recepcionadoPor: 'Soporte TI / Activos Fijos',
+      tecnicoAsignado: 'Unidad de Soporte TI',
+      solicitante: func?.nombre || 'Sin asignar',
+      cargo: func?.cargo?.nombre || '—',
+      telefono: func?.telefono || '—',
+      sucursal: func?.agencia?.sucursal?.nombre || '—',
+      agenciaArea: [func?.agencia?.nombre, func?.departamento_area].filter(Boolean).join(' · ') || '—',
+      correo: func?.correo || '—',
+      equipoCodigo: eq.numero_etiqueta || '—',
+      equipoTipo: eq.tipo_equipo?.nombre || '—',
+      equipoMarcaModelo: [eq.marca?.nombre, eq.modelo?.nombre].filter(Boolean).join(' · ') || '—',
+      equipoSerie: eq.numero_serie || '—',
+      equipoImagen: eq.imagen || null,
+      equipoFechaIngreso: eq.fecha_ingreso || eq.createdAt || null,
+      categoriaLabel: item.subtipoLabel || 'Asignación / Custodia de Activo',
+      descripcionFalla:
+        specsLines.length > 0
+          ? specsLines.join('\n')
+          : item.detalle || 'Entrega / custodia institucional de activo TI.',
+      observaciones: obsList,
+      solucionAplicada: '—',
+    };
+  }
+
+  // Caso 3: Bitácora Técnica (mismo formato exacto de Orden)
+  if (item?.categoria === 'bitacora' && item.bitacoraOriginal) {
+    const bit = item.bitacoraOriginal;
+    const eq = bit.equipo;
+    const func = bit.funcionario;
+    const obsList = parseObservacionesList(bit.observaciones);
+    const detallePartes = [bit.titulo, bit.descripcion].filter((s) => s && s.trim() !== '');
+    const destinoInfo = bit.equipo_destino
+      ? `Equipo destino: ${bit.equipo_destino.numero_etiqueta} (${bit.equipo_destino.marca?.nombre ?? ''} ${bit.equipo_destino.modelo?.nombre ?? ''})`
+      : '';
+    const componenteInfo = bit.componente ? `Componente: ${bit.componente}` : '';
+    const extraInfo = [componenteInfo, destinoInfo].filter(Boolean).join(' · ');
+
+    return {
+      tituloBarra: `ORDEN DE BITÁCORA ${bit.codigo}`,
+      codigo: bit.codigo,
+      fecha: bit.fecha_evento,
+      estado: bit.estado.replace(/_/g, ' ').toUpperCase(),
+      recepcionadoPor: bit.registrado_por?.name || '—',
+      tecnicoAsignado: bit.tecnico?.name || bit.registrado_por?.name || 'Sin asignar',
+      solicitante: func?.nombre || '—',
+      cargo: func?.cargo?.nombre || '—',
+      telefono: func?.telefono || '—',
+      sucursal: '—',
+      agenciaArea: [func?.agencia?.nombre, func?.departamento_area].filter(Boolean).join(' · ') || '—',
+      correo: func?.correo || '—',
+      equipoCodigo: eq?.numero_etiqueta || '—',
+      equipoTipo: eq?.tipo_equipo?.nombre || '—',
+      equipoMarcaModelo: [eq?.marca?.nombre, eq?.modelo?.nombre].filter(Boolean).join(' · ') || '—',
+      equipoSerie: eq?.numero_serie || '—',
+      equipoImagen: eq?.imagen || null,
+      equipoFechaIngreso: null,
+      categoriaLabel: item.subtipoLabel || bit.tipo_evento.replace(/_/g, ' '),
+      descripcionFalla: [detallePartes.join('\n'), extraInfo].filter(Boolean).join('\n\n') || '—',
+      observaciones: obsList,
+      solucionAplicada: '—',
+    };
+  }
+
+  return null;
 }
 
 export function OrdenPrintModal({
   isOpen,
   onClose,
   orden,
+  item,
 }: OrdenPrintModalProps) {
   const { config } = useConfig();
   const [isPdfLoading, setIsPdfLoading] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'document' | 'pdf'>('document');
 
-  // Limpiar el PDF en memoria cuando se modifica la configuración o se abre el modal
   useEffect(() => {
     setPdfBlobUrl(null);
     if (!isOpen) {
       setViewMode('document');
     }
-  }, [isOpen, config, orden]);
+  }, [isOpen, config, orden, item]);
 
-  const parsedSpecs = useMemo(() => {
-    if (!orden?.especificaciones) return null;
-    try {
-      if (typeof orden.especificaciones === 'string') {
-        return JSON.parse(orden.especificaciones) as Record<string, any>;
+  const docData = useMemo(() => normalizeOrdenData(orden, item), [orden, item]);
+
+  const antiguedad = useMemo(
+    () => calcularAntiguedad(docData?.equipoFechaIngreso, docData?.fecha),
+    [docData?.equipoFechaIngreso, docData?.fecha],
+  );
+
+  const firmasResueltas = useMemo<PdfSignatureItem[]>(() => {
+    const base = config.firmasOrdenes || [];
+    return base.map((firma) => {
+      let resolvedName = firma.nombre?.trim() || '';
+      if (!resolvedName && docData) {
+        const cargoLower = firma.cargo.toLowerCase();
+        if (cargoLower.includes('solicitante') || cargoLower.includes('custodio')) {
+          resolvedName = docData.solicitante !== '—' ? docData.solicitante : '';
+        } else if (
+          cargoLower.includes('técnic') ||
+          cargoLower.includes('tecnic') ||
+          cargoLower.includes('responsable')
+        ) {
+          resolvedName =
+            docData.tecnicoAsignado !== 'Sin asignar' ? docData.tecnicoAsignado : '';
+        }
       }
-      return orden.especificaciones as Record<string, any>;
-    } catch {
-      return null;
-    }
-  }, [orden?.especificaciones]);
-
-  if (!isOpen || !orden) return null;
-
-  const institucion = config.institucion;
-
-  // Formato de fechas amigable
-  const formatDate = (dateVal: string | Date | null) => {
-    if (!dateVal) return 'No especificada';
-    return new Date(dateVal).toLocaleDateString('es-BO', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
+      return { ...firma, resolvedName };
     });
-  };
+  }, [config.firmasOrdenes, docData]);
 
-  const currentDateFormatted = new Date().toLocaleDateString('es-BO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  if (!isOpen || !docData) return null;
 
-  const formatServicioLabel = (tipo: string) => {
-    switch (tipo) {
-      case 'instalacion':
-        return 'Software (S.O., Programas, Configuración)';
-      case 'reparacion':
-        return 'Hardware (Componentes, Reparación, Piezas)';
-      case 'mantenimiento_preventivo':
-        return 'Mantenimiento Preventivo (Limpieza y Ajustes)';
-      case 'mantenimiento_correctivo':
-        return 'Mantenimiento Correctivo (Resolución de Averías)';
-      case 'diagnostico':
-        return 'Diagnóstico General / Evaluación Técnica';
-      default:
-        return tipo.replace('_', ' ').toUpperCase();
-    }
-  };
+  const pdfElementId = 'printable-orden-servicio';
+  const filename = `Orden-${docData.codigo}.pdf`;
 
   const handleDownloadPdf = async () => {
-    const filename = `Orden-Servicio-${orden.numero_orden}.pdf`;
     try {
       setIsPdfLoading(true);
-      // Si el PDF real ya fue generado en memoria (en el visor), se descarga directamente
       if (pdfBlobUrl) {
         downloadPdfBlob(pdfBlobUrl, filename);
-        showToast.success('PDF de la Orden de Servicio descargado exitosamente');
+        showToast.success('PDF descargado exitosamente');
         return;
       }
-
-      // Si no, se captura directamente el elemento en tamaño Carta
-      await downloadElementAsPdf('printable-orden-servicio', filename, {
-        title: `Orden de Servicio ${orden.numero_orden}`,
+      await downloadElementAsPdf(pdfElementId, filename, {
+        title: docData.tituloBarra,
         format: 'letter',
         scale: 2.5,
       });
-      showToast.success('PDF de la Orden de Servicio descargado exitosamente');
+      showToast.success('PDF descargado exitosamente');
     } catch (err) {
       showToast.error('No se pudo generar el archivo PDF');
       console.error(err);
@@ -140,10 +327,9 @@ export function OrdenPrintModal({
         setViewMode('pdf');
         return;
       }
-
       setIsPdfLoading(true);
-      const url = await generateElementPdfBlobUrl('printable-orden-servicio', {
-        title: `Orden-Servicio-${orden.numero_orden}`,
+      const url = await generateElementPdfBlobUrl(pdfElementId, {
+        title: filename,
         format: 'letter',
         scale: 2.5,
       });
@@ -165,9 +351,8 @@ export function OrdenPrintModal({
         window.open(pdfBlobUrl, '_blank');
         return;
       }
-
-      const url = await generateElementPdfBlobUrl('printable-orden-servicio', {
-        title: `Orden de Servicio ${orden.numero_orden}`,
+      const url = await generateElementPdfBlobUrl(pdfElementId, {
+        title: docData.tituloBarra,
         format: 'letter',
         scale: 2.5,
       });
@@ -182,23 +367,17 @@ export function OrdenPrintModal({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Ficha Oficial de Orden de Servicio Técnico"
-      size="2xl"
-    >
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl" hideHeader={true}>
       <div className="space-y-3">
-        {/* Barra superior fija de controles para PDF Real */}
-        <div className="flex items-center justify-between gap-2 p-2 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80">
-          {/* Selector de Modo: Vista Documento vs Visor PDF */}
-          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
+        {/* Barra superior fija de controles */}
+        <div className="flex items-center justify-between gap-2 p-2 bg-slate-100 dark:bg-slate-800/90 rounded-[6px] border border-slate-200 dark:border-slate-700/80">
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-[4px] border border-slate-200 dark:border-slate-800">
             <Button
               type="button"
               variant={viewMode === 'document' ? 'primary' : 'ghost'}
               size="sm"
               onClick={() => setViewMode('document')}
-              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+              className="py-1 px-2.5 h-7 rounded-[4px] text-xs font-semibold"
             >
               Vista Documento
             </Button>
@@ -208,13 +387,12 @@ export function OrdenPrintModal({
               size="sm"
               onClick={handleViewPdfReal}
               isLoading={isPdfLoading && viewMode !== 'pdf'}
-              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+              className="py-1 px-2.5 h-7 rounded-[4px] text-xs font-semibold"
             >
               Visor PDF Real
             </Button>
           </div>
 
-          {/* Botones de Acción PDF Real */}
           <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
@@ -222,569 +400,209 @@ export function OrdenPrintModal({
               leftIcon={<Eye className="w-3.5 h-3.5" />}
               onClick={handleOpenPdfNewTab}
               isLoading={isPdfLoading}
-              title="Abrir archivo PDF real en pestaña"
             >
               Abrir PDF
             </Button>
-
             <Button
               variant="primary"
               size="sm"
               leftIcon={<Download className="w-3.5 h-3.5" />}
               onClick={handleDownloadPdf}
               isLoading={isPdfLoading}
-              title="Descargar archivo PDF al disco"
             >
               Descargar PDF
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              Cerrar
             </Button>
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════
-            SOLO SE MUESTRA UNA VISTA A LA VEZ: NUNCA DUPLICADAS
-           ══════════════════════════════════════════════════════════════ */}
         {viewMode === 'pdf' ? (
-          /* Visor PDF Real: se muestra EXCLUSIVAMENTE cuando viewMode === 'pdf' */
-          <div className="w-full h-[75vh] rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 shadow-inner bg-slate-900">
-            {pdfBlobUrl ? (
+          <div className="w-full h-[76vh] rounded-[6px] overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-900">
+            {pdfBlobUrl && (
               <iframe
                 src={pdfBlobUrl}
-                title="Visor PDF Real"
                 className="w-full h-full border-0"
+                title={docData.tituloBarra}
               />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-slate-300 gap-2">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-500" />
-                <span className="text-xs font-semibold">Generando Visor PDF Real...</span>
-              </div>
             )}
           </div>
         ) : (
-          /* ══════════════════════════════════════════════════════════════
-              HOJA BLANCA FORMAL DEL DOCUMENTO EN TAMAÑO CARTA (LETTER)
-              Dimensionada a 800px × 1035px (proporción 1:1.294 de Carta)
-              Con flex-col justify-between para cubrir toda la hoja Carta
-             ══════════════════════════════════════════════════════════════ */
-          <div
-            id="printable-orden-servicio"
-            className="bg-white text-slate-900 p-6 sm:p-7 border border-slate-200 rounded-xl shadow-xs text-xs font-sans print:border-none print:shadow-none print:p-0 print:m-0 w-full max-w-[800px] mx-auto min-h-[1035px] flex flex-col justify-between"
-          >
-            {/* SECCIÓN SUPERIOR Y CENTRAL DEL DOCUMENTO */}
-            <div className="space-y-3">
-              {/* 1. MEMBRETE OFICIAL Y RECUADRO DE CONTROL */}
-              <div className="flex items-center justify-between gap-4">
-                {/* Logotipo y Título de Departamento */}
-                <div className="flex items-center gap-3">
-                  {institucion.logoInformes || institucion.logoSistema ? (
-                    <div className="h-12 max-w-[140px] flex items-center justify-center shrink-0">
+          <div className="overflow-auto max-h-[78vh] bg-slate-200/70 dark:bg-slate-900/70 p-3 rounded-[6px]">
+            <CorporatePdfShell
+              id={pdfElementId}
+              documentTitle={docData.tituloBarra}
+              institucion={config.institucion}
+              areaSubtitle="Infraestructura y Soporte Técnico"
+              antiguedad={antiguedad}
+              legalNote="La presente orden autoriza la intervención técnica del equipo para su diagnóstico, mantenimiento o reparación conforme a las políticas institucionales de soporte y custodia de activos de Diaconía."
+            >
+              {/* 3. Fila de 4 celdas */}
+              <div className="grid shrink-0" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+                <PdfFieldCell
+                  label="FECHA DE ORDEN"
+                  value={formatPdfDate(docData.fecha)}
+                  icon={<Calendar {...iconDark} />}
+                />
+                <PdfFieldCell
+                  label="ESTADO"
+                  value={docData.estado}
+                  icon={<CheckCircle2 {...iconDark} />}
+                />
+                <PdfFieldCell
+                  label="RECEPCIONADO POR"
+                  value={docData.recepcionadoPor}
+                  icon={<User {...iconDark} />}
+                />
+                <PdfFieldCell
+                  label="TÉCNICO ASIGNADO"
+                  value={docData.tecnicoAsignado}
+                  icon={<Wrench {...iconDark} />}
+                />
+              </div>
+
+              {/* 4. DATOS DEL SOLICITANTE: 2 filas × 3 columnas (29%, 37%, 34%) */}
+              <div className="shrink-0">
+                <PdfSectionBar title="DATOS DEL SOLICITANTE" icon={<User {...iconLight} />} />
+                <div className="grid" style={{ gridTemplateColumns: '29% 37% 34%' }}>
+                  <PdfFieldCell
+                    label="SOLICITANTE"
+                    value={docData.solicitante}
+                    icon={<User {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="CARGO / FUNCIÓN"
+                    value={docData.cargo}
+                    icon={<Briefcase {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="TELÉFONO / CELULAR"
+                    value={docData.telefono}
+                    icon={<Phone {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="SUCURSAL"
+                    value={docData.sucursal}
+                    icon={<Building2 {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="AGENCIA / ÁREA"
+                    value={docData.agenciaArea}
+                    icon={<MapPin {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="CORREO CORPORATIVO"
+                    value={docData.correo}
+                    icon={<Mail {...iconDark} />}
+                  />
+                </div>
+              </div>
+
+              {/* 5. DATOS DEL EQUIPO: 3 filas × 2 celdas + foto derecha (104 pt) */}
+              <div className="shrink-0">
+                <PdfSectionBar title="DATOS DEL EQUIPO" icon={<Laptop {...iconLight} />} />
+                <div className="flex w-full">
+                  <div className="grid flex-1 min-w-0" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    <PdfFieldCell
+                      label="CÓDIGO DE ACTIVO"
+                      value={docData.equipoCodigo}
+                      icon={<Tag {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="TIPO DE EQUIPO"
+                      value={docData.equipoTipo}
+                      icon={<Laptop {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="MARCA Y MODELO"
+                      value={docData.equipoMarcaModelo}
+                      icon={<Settings {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="N.º DE SERIE"
+                      value={docData.equipoSerie}
+                      icon={<Hash {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="TÉCNICO RESPONSABLE"
+                      value={docData.tecnicoAsignado}
+                      icon={<Wrench {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="CATEGORÍA"
+                      value={docData.categoriaLabel}
+                      icon={<Settings {...iconDark} />}
+                    />
+                  </div>
+
+                  <div
+                    className="shrink-0 bg-white flex items-center justify-center overflow-hidden p-[4pt]"
+                    style={{ width: '104pt', border: '0.8pt solid #000000' }}
+                  >
+                    {docData.equipoImagen ? (
+                      // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        crossOrigin="anonymous"
-                        src={institucion.logoInformes || institucion.logoSistema || ''}
-                        alt={institucion.nombre}
-                        className="max-h-12 max-w-[140px] object-contain"
+                        src={docData.equipoImagen}
+                        alt={docData.equipoCodigo}
+                        className="w-full h-full object-contain max-h-[72pt]"
                       />
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0d2a4a] to-cyan-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-xs">
-                        D
-                      </div>
-                      <div>
-                        <h2 className="text-base font-black tracking-tight text-[#0d2a4a] leading-tight">
-                          Diaconía
-                        </h2>
-                        <p className="text-[10px] text-cyan-700 font-semibold tracking-wide">
-                          Servimos con propósito
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="h-9 w-[1.5px] bg-slate-300 mx-1 hidden sm:block" />
-
-                  <div className="flex flex-col justify-center">
-                    <span className="text-xs font-bold text-slate-800 leading-tight">
-                      {institucion.departamento || 'Departamento de Tecnologías de la Información'}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">
-                      {institucion.nombre}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Recuadro de Metadatos Dividido en Dos Partes */}
-                <div className="bg-slate-100/90 border border-slate-200/90 rounded-xl p-2.5 flex items-center gap-3.5 shrink-0 shadow-2xs">
-                  {/* Parte 1: Número de Orden y Fecha */}
-                  <div className="pr-3.5 border-r border-slate-300 space-y-0.5">
-                    <div>
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
-                        N.° de Orden
-                      </span>
-                      <span className="text-sm sm:text-base font-black font-mono text-[#0d2a4a] tracking-tight block leading-tight">
-                        {orden.numero_orden}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 pt-0.5 text-[11px] text-slate-700">
-                      <div>
-                        <span className="font-bold text-slate-900">Fecha:</span>{' '}
-                        <span className="text-slate-700">{formatDate(orden.fecha)}</span>
-                      </div>
-                      <span className="text-slate-300">•</span>
-                      <div>
-                        <span className="font-bold text-slate-900">Versión:</span>{' '}
-                        <span className="text-slate-600">1.0</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Parte 2: Estado de la Orden y Prioridad */}
-                  <div className="pl-0.5 text-center sm:text-left min-w-[105px]">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
-                      Estado de Orden
-                    </span>
-                    <div className="flex items-baseline gap-1 my-0.5 justify-center sm:justify-start">
-                      <span className="text-xs font-black uppercase tracking-wide text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
-                        {orden.estado.replace('_', ' ')}
-                      </span>
-                    </div>
-                    <span className="text-[9px] font-bold text-slate-500 block leading-tight">
-                      Prioridad: <span className="uppercase text-amber-700 font-bold">{orden.prioridad}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 2. BARRA DE TÍTULO PRINCIPAL (Navy con Acento Cian) */}
-              <div className="pt-0.5">
-                <div className="bg-[#0d2a4a] text-white py-1.5 px-4 rounded-lg text-center shadow-2xs">
-                  <h1 className="text-sm font-black uppercase tracking-wider text-white">
-                    ORDEN OFICIAL DE SERVICIO TÉCNICO TI
-                  </h1>
-                </div>
-                <div className="h-1 bg-cyan-600 rounded-full w-full mt-1.5" />
-              </div>
-
-              {/* 3. TARJETA: DATOS DEL SOLICITANTE CON ICONOS Y DETALLES */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
-                  <User className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Datos del Solicitante y Dependencia</span>
-                </div>
-                <div className="p-2.5 grid grid-cols-3 gap-x-3 text-xs divide-x divide-slate-200">
-                  {/* Columna 1: Funcionario y Cargo */}
-                  <div className="space-y-1.5 pr-2">
-                    <div className="flex items-start gap-1.5">
-                      <User className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Funcionario Solicitante:
-                        </span>
-                        <span className="text-slate-900 font-bold text-xs">
-                          {orden.funcionario.nombre}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Cargo / Función:
-                        </span>
-                        <span className="text-slate-700 text-xs font-semibold">
-                          {orden.funcionario.cargo?.nombre || 'Personal Institucional'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Columna 2: Sucursal y Agencia / Área */}
-                  <div className="space-y-1.5 px-3">
-                    <div className="flex items-start gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Sucursal:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium">
-                          {orden.funcionario.agencia?.sucursal?.nombre || 'Sede Central'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Agencia / Área:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium">
-                          {orden.funcionario.agencia?.nombre || 'Sede Operativa'}
-                          {orden.funcionario.departamento_area ? ` · ${orden.funcionario.departamento_area}` : ''}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Columna 3: Contacto */}
-                  <div className="space-y-1.5 pl-3">
-                    <div className="flex items-start gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Teléfono / Celular:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium font-mono">
-                          {orden.funcionario.telefono || 'No registrado'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Correo Corporativo:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium truncate block max-w-[190px]">
-                          {orden.funcionario.correo || 'No registrado'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. TARJETA: INFORMACIÓN DEL ACTIVO TI CON ESTRUCTURA DE 3 BLOQUES */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
-                  <Laptop className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Información del Activo TI a Intervenir</span>
-                </div>
-
-                <div className="p-3 grid grid-cols-12 gap-3 items-center">
-                  {/* Bloque 1: Código de Activo y Serial */}
-                  <div className="col-span-5 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                        Código de Activo:
-                      </span>
-                      <span className="text-sm font-black font-mono text-blue-700 tracking-tight block">
-                        {orden.equipo.numero_etiqueta}
-                      </span>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-1.5 flex flex-row items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                          <Hash className="w-3 h-3 text-slate-400" />
-                          N.° de Serie:
-                        </span>
-                        <span className="text-xs font-mono font-semibold text-slate-800">
-                          {orden.equipo.numero_serie || 'Sin número de serie'}
-                        </span>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
-                          Técnico:
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-800">
-                          {orden.tecnico?.name || 'Por asignar'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bloque 2: Tipo de Equipo, Marca y Modelo */}
-                  <div className="col-span-4 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                        <Laptop className="w-3 h-3 text-cyan-700" />
-                        Tipo de Equipo:
-                      </span>
-                      <span className="text-xs font-bold text-slate-900 block">
-                        {orden.equipo.tipo_equipo?.nombre || 'Equipo Informático'}
-                      </span>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                        <Cpu className="w-3 h-3 text-cyan-700" />
-                        Marca y Modelo:
-                      </span>
-                      <span className="text-xs font-semibold text-slate-800 block">
-                        {orden.equipo.marca?.nombre} · {orden.equipo.modelo?.nombre}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bloque 3: Fotografía / Ilustración del Equipo */}
-                  <div className="col-span-3 flex flex-col items-center justify-center">
-                    {orden.equipo.imagen ? (
-                      <div className="border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex flex-col items-center">
-                        <img
-                          crossOrigin="anonymous"
-                          src={orden.equipo.imagen}
-                          alt={orden.equipo.numero_etiqueta}
-                          className="h-16 w-24 object-contain rounded"
-                        />
-                        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-                          Fotografía de Activo
-                        </span>
-                      </div>
                     ) : (
-                      <div className="h-18 w-24 rounded-lg border border-slate-200 bg-slate-50 flex flex-col items-center justify-center p-1.5 shadow-2xs text-center">
-                        <Laptop className="w-7 h-7 text-[#0d2a4a] opacity-80" />
-                        <span className="text-[8.5px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-                          Activo TI
-                        </span>
+                      <div className="flex flex-col items-center justify-center text-center gap-[3pt]">
+                        <Laptop size={22} strokeWidth={1.1} color="#9CA3AF" />
+                        <span style={{ fontSize: '6.5pt', color: '#6B7280' }}>Sin fotografía</span>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* 5. TARJETA: MOTIVO / DIAGNÓSTICO INICIAL Y TIPO DE SERVICIO */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center justify-between font-bold text-[11px] uppercase tracking-wide">
-                  <div className="flex items-center gap-2">
-                    <Wrench className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Detalle del Requerimiento / Falla Reportada</span>
-                  </div>
-                  <span className="text-[10px] text-cyan-200 font-normal">
-                    {parsedSpecs?.tipo_servicio_personalizado
-                      ? String(parsedSpecs.tipo_servicio_personalizado)
-                      : formatServicioLabel(orden.tipo_servicio)}
-                  </span>
-                </div>
+              {/* 6. Dos cuadros iguales de 190 pt: DESCRIPCIÓN DE LA FALLA y OBSERVACIONES */}
+              <div className="grid shrink-0" style={{ gridTemplateColumns: '1fr 1fr', gap: '8pt' }}>
+                <PdfAutoFitBox
+                  title="DESCRIPCIÓN DE LA FALLA"
+                  icon={<AlertTriangle {...iconLight} />}
+                  height="190pt"
+                  contentKey={docData.descripcionFalla}
+                >
+                  {docData.descripcionFalla}
+                </PdfAutoFitBox>
 
-                <div className="p-3 space-y-2">
-                  <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-2 rounded-lg border border-slate-200/80">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                          Fecha Estimada Entrega:
-                        </span>
-                        <span className="font-semibold text-slate-800">
-                          {formatDate(orden.fecha_estimada_entrega)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <User className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                          Recepcionado por:
-                        </span>
-                        <span className="font-semibold text-slate-800">
-                          {orden.recepcionista?.name || 'Ventanilla TI'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                      Descripción de la Falla / Motivo:
-                    </span>
-                    <div className="p-2.5 text-xs text-slate-700 leading-relaxed min-h-[46px] bg-slate-50/70 border border-slate-200 rounded-lg">
-                      {orden.diagnostico_inicial?.trim() ||
-                        'Se recibe el equipo para diagnóstico técnico exhaustivo, evaluación de componentes y mantenimiento según requerimiento.'}
-                    </div>
-                  </div>
-
-                  {Array.isArray(parsedSpecs?.observaciones) && parsedSpecs.observaciones.length > 0 && (
-                    <div className="p-2 bg-slate-50/80 border border-slate-200 rounded-lg text-[11px]">
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                        Observaciones de Recepción:
-                      </span>
-                      <ul className="list-disc list-inside space-y-0.5 text-slate-800 font-medium">
-                        {parsedSpecs.observaciones.map((obs: string, idx: number) => (
-                          <li key={idx}>{obs}</li>
-                        ))}
-                      </ul>
-                    </div>
+                <PdfAutoFitBox
+                  title="OBSERVACIONES DE RECEPCIÓN"
+                  icon={<EyeIcon {...iconLight} />}
+                  height="190pt"
+                  contentKey={docData.observaciones.join('|')}
+                >
+                  {docData.observaciones.length > 0 ? (
+                    <ul className="list-disc pl-[12pt] space-y-[2pt]">
+                      {docData.observaciones.map((obs, idx) => (
+                        <li key={idx}>{obs}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    '—'
                   )}
-
-                  {parsedSpecs?.solucion_aplicada && (
-                    <div className="p-2 bg-emerald-50/70 border border-emerald-200 rounded-lg text-[11px]">
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-700 block mb-0.5">
-                        Solución Aplicada (Cierre Directo):
-                      </span>
-                      <span className="text-slate-800 font-medium">
-                        {String(parsedSpecs.solucion_aplicada)}
-                      </span>
-                    </div>
-                  )}
-
-                  {(parsedSpecs?.accesorios_entregados || parsedSpecs?.estado_fisico_ingreso) && (
-                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                      {parsedSpecs.accesorios_entregados && (
-                        <div className="p-2 bg-slate-50/80 border border-slate-200 rounded-lg">
-                          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-                            Accesorios Entregados:
-                          </span>
-                          <span className="text-slate-800 font-medium">
-                            {parsedSpecs.accesorios_entregados}
-                          </span>
-                        </div>
-                      )}
-                      {parsedSpecs.estado_fisico_ingreso && (
-                        <div className="p-2 bg-slate-50/80 border border-slate-200 rounded-lg">
-                          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-                            Estado Físico al Ingreso:
-                          </span>
-                          <span className="text-slate-800 font-medium">
-                            {parsedSpecs.estado_fisico_ingreso}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                </PdfAutoFitBox>
               </div>
 
-              {/* 6. DECLARACIÓN DE AUTORIZACIÓN Y SERVICIO */}
-              <p className="text-[10px] text-slate-600 text-center leading-relaxed px-4 pt-1">
-                La presente orden autoriza la intervención técnica del equipo para su diagnóstico, mantenimiento o reparación conforme a las políticas institucionales de soporte y custodia de activos de Diaconía.
-              </p>
-            </div>
+              {/* 7. SOLUCIÓN APLICADA (CIERRE DIRECTO) */}
+              <PdfAutoFitBox
+                title="SOLUCIÓN APLICADA (CIERRE DIRECTO)"
+                icon={<Wrench {...iconLight} />}
+                className="flex-1 min-h-[96pt]"
+                contentKey={docData.solucionAplicada}
+              >
+                {docData.solucionAplicada}
+              </PdfAutoFitBox>
 
-            {/* SECCIÓN INFERIOR ANCLADA: FIRMAS CONFIGURADAS Y PIE DE PÁGINA */}
-            <div className="space-y-3 pt-3">
-              {/* 7. CUADRO DE FIRMAS DINÁMICAS (100% Desde Configuración del Sistema) */}
-              {(() => {
-                const firmas =
-                  config.firmasOrdenes && config.firmasOrdenes.length > 0
-                    ? config.firmasOrdenes
-                    : DEFAULT_CONFIG.firmasOrdenes;
-
-                // Retorna las columnas exactas según la cantidad de firmas configuradas
-                const getGridColsClass = (count: number) => {
-                  switch (count) {
-                    case 1:
-                      return 'grid-cols-1 max-w-xs mx-auto';
-                    case 2:
-                      return 'grid-cols-2 max-w-lg mx-auto';
-                    case 3:
-                      return 'grid-cols-3';
-                    case 4:
-                      return 'grid-cols-4';
-                    case 5:
-                      return 'grid-cols-5';
-                    case 6:
-                      return 'grid-cols-6';
-                    default:
-                      return 'grid-cols-3';
-                  }
-                };
-
-                return (
-                  <div className={`grid ${getGridColsClass(firmas.length)} gap-2.5 pt-1 w-full`}>
-                    {firmas.map((firma, idx) => {
-                      const cargoLower = (firma.cargo || '').toLowerCase();
-                      const aclaracionLower = (firma.aclaracion || '').toLowerCase();
-
-                      // Identificar si la firma corresponde al solicitante o al técnico
-                      const esSolicitante =
-                        cargoLower.includes('solicitante') ||
-                        cargoLower.includes('custodio') ||
-                        cargoLower.includes('funcionario') ||
-                        aclaracionLower.includes('solicitante') ||
-                        aclaracionLower.includes('custodio');
-
-                      const esTecnico =
-                        cargoLower.includes('técnico') ||
-                        cargoLower.includes('tecnico') ||
-                        cargoLower.includes('soporte') ||
-                        aclaracionLower.includes('técnico') ||
-                        aclaracionLower.includes('tecnico');
-
-                      // Si se configuró un nombre específico en Configuración, se respeta estrictamente
-                      let displayName = firma.nombre?.trim() || '';
-                      if (!displayName) {
-                        if (esSolicitante) {
-                          displayName = orden.funcionario.nombre;
-                        } else if (esTecnico) {
-                          displayName = orden.tecnico?.name || '';
-                        }
-                      }
-
-                      return (
-                        <div
-                          key={firma.id || idx}
-                          className="bg-slate-50/70 border border-slate-200 rounded-lg p-2 text-center flex flex-col justify-between min-h-[135px] shadow-2xs"
-                        >
-                          {/* Espacio limpio y amplio para estampar sello físico y firma manuscrita */}
-                          <div className="h-20 w-full" />
-
-                          {/* Línea de rúbrica y datos del firmante configurado */}
-                          <div>
-                            <div className="border-t border-slate-400 w-4/5 mx-auto mb-1" />
-                            <span className="font-bold text-slate-900 text-[11px] block leading-tight min-h-[14px]">
-                              {displayName || '\u00A0'}
-                            </span>
-                            {/* El cargo configurado en Configuración se respeta estrictamente */}
-                            <span className="text-[9.5px] text-slate-600 block font-medium leading-tight">
-                              {firma.cargo}
-                            </span>
-                            {firma.aclaracion && (
-                              <span className="text-[9px] text-cyan-800 block font-bold uppercase tracking-wider mt-0.5">
-                                {firma.aclaracion}
-                              </span>
-                            )}
-                            {firma.dependencia && (
-                              <span className="text-[8.5px] text-slate-400 block font-medium">
-                                {firma.dependencia}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-
-              {/* 8. PIE DE PÁGINA CORPORATIVO (Fila Horizontal Continua) */}
-              <div className="pt-2">
-                <div className="h-1 bg-cyan-600 rounded-full w-full mb-2" />
-                <div className="flex flex-row items-center justify-between text-[10px] text-slate-600 gap-2 w-full pt-0.5">
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <MapPin className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>
-                      {institucion.nombre} · {institucion.ciudad || 'Bolivia'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <Globe className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>www.diaconia.org.bo</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <Phone className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>(503) 2222-0000</span>
-                  </div>
-
-                  <div className="font-bold text-slate-800 text-[10px] shrink-0">
-                    Página 1 de 1
-                  </div>
-                </div>
+              {/* 9. Firmas dinámicas según Configuración */}
+              <div className="shrink-0">
+                <PdfSignatureGrid firmas={firmasResueltas} />
               </div>
-            </div>
+            </CorporatePdfShell>
           </div>
         )}
-
-        {/* Botón de cierre en pantalla */}
-        <div className="flex justify-end pt-1 print:hidden">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Cerrar
-          </Button>
-        </div>
       </div>
     </Modal>
   );

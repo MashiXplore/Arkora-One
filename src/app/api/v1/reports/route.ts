@@ -4,18 +4,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { reportService } from '@/backend/services/report.service';
 import { getReportQuerySchema } from '@/backend/validators/report.validator';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'reports', 'read');
+    if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
     const rawParams = Object.fromEntries(searchParams.entries());

@@ -23,6 +23,7 @@ import {
   Laptop,
   User,
   History,
+  Printer,
 } from 'lucide-react';
 import type {
   BitacoraEventoWithRelations,
@@ -35,6 +36,7 @@ export interface BitacoraTableProps {
   tipoFilter: string;
   estadoFilter: string;
   onEdit: (evento: BitacoraEventoWithRelations) => void;
+  onPrint?: (evento: BitacoraEventoWithRelations) => void;
 }
 
 export function BitacoraTable({
@@ -42,6 +44,7 @@ export function BitacoraTable({
   tipoFilter,
   estadoFilter,
   onEdit,
+  onPrint,
 }: BitacoraTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -292,6 +295,17 @@ export function BitacoraTable({
             >
               <History className="w-3.5 h-3.5" />
             </Link>
+            {onPrint && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-1 text-slate-600 dark:text-slate-300"
+                onClick={() => onPrint(row)}
+                title="Ver / Descargar Informe PDF"
+              >
+                <Printer className="w-3.5 h-3.5" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"

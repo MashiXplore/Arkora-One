@@ -14,9 +14,11 @@ import { InformeEditModal } from './InformeEditModal';
 import { InformeDetailModal } from './InformeDetailModal';
 import { InformePrintModal } from './InformePrintModal';
 import { Plus, EyeOff, BarChart3 } from 'lucide-react';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import type { InformeWithRelations } from '@/types/orden.types';
 
 export function InformesPage() {
+  const { canCreate } = useMyPermissions();
   const [showMetrics, setShowMetrics] = useState<boolean>(false);
 
   useEffect(() => {
@@ -84,15 +86,17 @@ export function InformesPage() {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          <Button
-            id="btn-new-informe"
-            variant="primary"
-            size="sm"
-            leftIcon={<Plus className="w-4 h-4" />}
-            onClick={() => setIsCreateOpen(true)}
-          >
-            Nuevo Informe
-          </Button>
+          {canCreate('informes') && (
+            <Button
+              id="btn-new-informe"
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus className="w-4 h-4" />}
+              onClick={() => setIsCreateOpen(true)}
+            >
+              Nuevo Informe
+            </Button>
+          )}
         </div>
       </div>
 

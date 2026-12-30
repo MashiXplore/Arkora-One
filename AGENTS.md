@@ -10,6 +10,7 @@
 - **persistent-table-state**: Tablas con redimensión interactiva de columnas, paginación dinámica y persistencia en `localStorage`.
 - **compact-operational-modals**: Modales operativos en 3 columnas con cero scroll, selectores minimalistas desacoplados, cero ejemplos, controles progresivos y cierre directo.
 - **enterprise-ui-design**: Sistema de diseño visual corporativo (Fluent UI v9 / M365) con superficies tonales `#faf9f8`, bordes finos `#edebe9`, radios suaves de `4px`/`6px`, botones y controles de `32px`, barras de progreso de `8px` y respeto absoluto por los textos y funcionalidad original.
+- **arkora-pdf-design**: Estándar visual corporativo (`#10263F`) para documentos PDF en hoja Carta vertical (`612×792 pt`, márgenes `28 pt`), bordes negros `0.8/1.1 pt`, Helvetica/Arial, iconos lineales `0.9 pt`, recuadro de antigüedad, correlativos independientes `ORD-1000+`/`INF-1000+`, firmas dinámicas desde Configuración y pie institucional sin datos fijos ni número de página.
 
 ---
 
@@ -194,18 +195,23 @@ Solo se usan los componentes atómicos de `src/frontend/components/ui/`:
 
 ---
 
-## 14. Estándar Visual de Documentos y Visores PDF (OBLIGATORIO)
+## 14. Estándar Visual de Documentos y Visores PDF (`arkora-pdf-design` - OBLIGATORIO)
 
-1. **Estructura Visual de la Hoja (Patrón Asignaciones):**
-   - Hoja blanca formal: `bg-white text-slate-900 p-8 border rounded-xl shadow-xs text-xs space-y-6`.
-   - Membrete unificado: Logo a la izquierda (`max-h-12 max-w-[140px]`), nombre institucional en negrita mayúscula y subtítulo; badge enmarcado a la derecha con fecha formal (`Fecha: DD de Mes de AAAA`) y línea divisoria `border-b-2 border-slate-900 pb-4`.
-   - Secciones y tablas: Bloques precedidos por encabezados grises `bg-slate-100 px-3 py-1 font-bold text-slate-800 text-[11px] uppercase rounded`.
-   - Firmas: **NO son obligatorias**. Solo se incluyen en actas de entrega/devolución o contratos; en reportes y consultas se omiten.
+1. **Estructura Visual de la Hoja (`#10263F` Corporativo — 1 Sola Hoja Carta Vertical):**
+   - Usar los componentes compartidos de `src/frontend/components/pdf/` (`CorporatePdfShell`, `CorporatePdfPrimitives`).
+   - Hoja Carta vertical (`612 × 792 pt`), márgenes laterales de `28 pt`, fondo blanco `#FFFFFF`, bordes negros de `0.8 pt` (`1.1 pt` en barras de sección) y color corporativo `#10263F` en barra de título (`22 pt`), barras de sección (`17 pt`) y recuadro de `ANTIGÜEDAD` (`128 × 44 pt`).
+   - Tipografía `Helvetica`/`Arial` (`12.5 pt` título, `9 pt` sección, `7.2 pt` campo, `9.5 pt` dato, `10 pt` texto largo con auto-reducción si no cabe, `7.5–8 pt` pie/nota legal).
+   - Iconos lineales finos (`0.9 pt`), blancos sobre `#10263F` y negros en celdas/firmas/pie.
+   - **Cero datos fijos:** institución, ciudad, sitio web, teléfono y logos vienen exclusivamente de `useConfig().institucion`.
+   - **Firmas dinámicas:** respetan siempre la lista configurada por el usuario en Configuración (`firmasOrdenes`, `firmasInformes`, `firmasAsignaciones`), sin forzar cantidades fijas.
+   - **Sin versión ni número de página** en documentos de una sola hoja.
+   - **Correlativos independientes en BD (`@unique`):** `ORD-1000+` para Órdenes de Servicio e `INF-1000+` para Informes Técnicos; reimprimir nunca cambia el número.
 
 2. **Controles del Modal:**
    - Barra superior fija con alternador de vista: `[ Vista Documento | Visor PDF Real ]` (con iframe).
    - Botones inmóviles: `Abrir PDF` (nueva pestaña con `openElementPdfPreview`), `Descargar PDF` (con `downloadElementAsPdf`) y exportaciones si aplica.
    - PROHIBIDO que los botones salten o requieran scroll para interactuar.
+   - Todos los hooks (`useMemo`, `useEffect`) deben declararse antes de cualquier `if (!isOpen) return null`.
 
 ---
 

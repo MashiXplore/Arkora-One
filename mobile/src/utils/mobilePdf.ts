@@ -1,5 +1,5 @@
 // mobile/src/utils/mobilePdf.ts
-// Generación y exportación nativa de PDF institucional (Órdenes e Informes) con logos y firmas (Regla 14 AGENTS.md)
+// Generación y exportación nativa de PDF institucional — estándar arkora-pdf-design (#10263F, Carta vertical)
 
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -15,11 +15,14 @@ function escapeHtml(text: string | null | undefined): string {
     .replace(/"/g, '&quot;');
 }
 
-function formatDateFormal(dateIso: string): string {
+function formatDateShort(dateIso?: string | null): string {
+  if (!dateIso) return '—';
   try {
-    return new Date(dateIso).toLocaleDateString('es-BO', {
+    const d = new Date(dateIso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('es-BO', {
       day: '2-digit',
-      month: 'long',
+      month: '2-digit',
       year: 'numeric',
     });
   } catch {
@@ -27,137 +30,225 @@ function formatDateFormal(dateIso: string): string {
   }
 }
 
-function buildInstitutionalHeader(
+function calcularAntiguedadHtml(fechaIngreso?: string | null, fechaRef?: string | null): string {
+  if (!fechaIngreso) {
+    return `<span style="font-size:10px;color:#3A3A3A;">—</span>`;
+  }
+  const s = new Date(fechaIngreso);
+  const e = fechaRef ? new Date(fechaRef) : new Date();
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) {
+    return `<span style="font-size:10px;color:#3A3A3A;">—</span>`;
+  }
+  let anios = e.getFullYear() - s.getFullYear();
+  let meses = e.getMonth() - s.getMonth();
+  let dias = e.getDate() - s.getDate();
+  if (dias < 0) {
+    meses -= 1;
+    dias += new Date(e.getFullYear(), e.getMonth(), 0).getDate();
+  }
+  if (meses < 0) {
+    anios -= 1;
+    meses += 12;
+  }
+  const mesLbl = meses === 1 ? 'mes' : 'meses';
+  const diaLbl = dias === 1 ? 'día' : 'días';
+  return `<span style="font-size:19px;font-weight:800;color:#10263F;line-height:1;">${anios}</span> <span style="font-size:9px;font-weight:700;color:#000;">${anios === 1 ? 'AÑO' : 'AÑOS'}</span> <span style="font-size:8px;color:#3A3A3A;">${meses} ${mesLbl} y ${dias} ${diaLbl}</span>`;
+}
+
+const SHARED_CSS = `
+  @page { size: letter portrait; margin: 18pt 28pt 14pt 28pt; }
+  * { box-sizing: border-box; }
+  body { font-family: Helvetica, Arial, sans-serif; color: #000000; background: #FFFFFF; margin: 0; font-size: 9.5pt; }
+  .header { display: flex; justify-content: space-between; align-items: center; gap: 10pt; margin-bottom: 6pt; }
+  .logo-wrap { display: flex; align-items: center; gap: 10pt; }
+  .logo-img { max-width: 118pt; max-height: 42pt; object-fit: contain; }
+  .logo-fallback { width: 40pt; height: 36pt; background: #10263F; color: #fff; font-weight: 800; font-size: 16pt; display: flex; align-items: center; justify-content: center; }
+  .ant-box { width: 128pt; height: 44pt; border: 0.8pt solid #000; display: flex; flex-direction: column; overflow: hidden; }
+  .ant-head { background: #10263F; color: #fff; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; padding: 2.5pt 6pt; }
+  .ant-body { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 3pt; padding: 3pt; }
+  .title-bar { height: 22pt; background: #10263F; color: #fff; font-size: 12.5pt; font-weight: 700; text-transform: uppercase; border: 1.1pt solid #000; display: flex; align-items: center; justify-content: center; margin-bottom: 6pt; }
+  .sec-bar { height: 17pt; background: #10263F; color: #fff; font-size: 9pt; font-weight: 700; text-transform: uppercase; border: 1.1pt solid #000; display: flex; align-items: center; padding: 0 7pt; margin-top: 6pt; }
+  table.grid { width: 100%; border-collapse: collapse; }
+  table.grid td { border: 0.8pt solid #000; padding: 3pt 6pt; vertical-align: middle; height: 26pt; }
+  .lbl { font-size: 7.2pt; font-weight: 700; text-transform: uppercase; color: #000; display: block; line-height: 8.5pt; }
+  .val { font-size: 9.5pt; color: #3A3A3A; display: block; line-height: 11pt; }
+  .row-boxes { display: flex; gap: 8pt; margin-top: 6pt; }
+  .content-box { flex: 1; border: 0.8pt solid #000; display: flex; flex-direction: column; min-height: 140pt; }
+  .content-box .sec-bar { margin-top: 0; border: 0; border-bottom: 1.1pt solid #000; }
+  .content-body { padding: 7pt 8pt; font-size: 10pt; line-height: 13pt; color: #3A3A3A; white-space: pre-wrap; flex: 1; }
+  .legal { text-align: center; font-size: 7.5pt; line-height: 10pt; color: #3A3A3A; margin: 8pt auto; max-width: 480pt; }
+  .sigs { display: flex; gap: 8pt; margin-top: 6pt; }
+  .sig-box { flex: 1; height: 82pt; border: 0.8pt solid #000; padding: 5pt 6pt; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+  .sig-line { border-top: 0.8pt solid #000; padding-top: 3pt; }
+  .footer { display: flex; justify-content: space-between; font-size: 7.5pt; color: #3A3A3A; margin-top: 8pt; }
+`;
+
+function buildHeader(
   cfg: SystemConfig | null,
-  docLabel: string,
-  codigo: string,
-  fechaIso: string
+  documentTitle: string,
+  fechaIngreso?: string | null,
+  fechaRef?: string | null,
 ): string {
   const inst = cfg?.institucion ?? {
     nombre: 'Diaconía FRIF - IFD',
-    subtitulo: 'Entidad Financiera de Desarrollo',
+    subtitulo: 'Infraestructura y Soporte Técnico',
     departamento: 'Departamento de Tecnologías de Información y Comunicaciones',
     ciudad: 'Bolivia',
     logoInformes: null,
     logoSistema: null,
   };
-
   const logoSrc = inst.logoInformes || inst.logoSistema || '';
   const logoHtml = logoSrc
-    ? `<img src="${logoSrc}" style="max-height:48px;max-width:140px;object-fit:contain;" />`
-    : `<div style="width:42px;height:42px;border-radius:6px;background:#0078d4;color:#fff;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;">A</div>`;
+    ? `<img src="${logoSrc}" class="logo-img" />`
+    : `<div class="logo-fallback">${escapeHtml((inst.nombre || 'D').slice(0, 1).toUpperCase())}</div>`;
 
   return `
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:18px;">
-      <div style="display:flex;align-items:center;gap:12px;">
+    <div class="header">
+      <div class="logo-wrap">
         ${logoHtml}
         <div>
-          <div style="font-size:13px;font-weight:800;text-transform:uppercase;color:#0f172a;">${escapeHtml(inst.nombre)}</div>
-          <div style="font-size:10px;color:#475569;font-weight:600;">${escapeHtml(inst.departamento)}</div>
-          <div style="font-size:10px;color:#64748b;">${escapeHtml(inst.subtitulo)}</div>
+          <div style="font-size:10.5pt;font-weight:700;color:#000;">Infraestructura y Soporte Técnico</div>
+          <div style="font-size:8.5pt;color:#3A3A3A;">${escapeHtml(inst.nombre)}</div>
         </div>
       </div>
-      <div style="text-align:right;border:1px solid #cbd5e1;border-radius:6px;padding:6px 10px;background:#f8fafc;">
-        <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#0078d4;">${escapeHtml(docLabel)}</div>
-        <div style="font-size:13px;font-weight:800;color:#0f172a;">${escapeHtml(codigo)}</div>
-        <div style="font-size:10px;color:#475569;">Fecha: ${escapeHtml(formatDateFormal(fechaIso))}</div>
+      <div class="ant-box">
+        <div class="ant-head">ANTIGÜEDAD</div>
+        <div class="ant-body">${calcularAntiguedadHtml(fechaIngreso, fechaRef)}</div>
       </div>
+    </div>
+    <div class="title-bar">${escapeHtml(documentTitle)}</div>
+  `;
+}
+
+function buildFooter(cfg: SystemConfig | null): string {
+  const inst = cfg?.institucion as (SystemConfig['institucion'] & { sitioWeb?: string; telefono?: string }) | undefined;
+  const left = [inst?.nombre || 'Diaconía FRIF - IFD', inst?.ciudad || 'Bolivia'].filter(Boolean).join(' · ');
+  const website = inst?.sitioWeb?.trim() || '';
+  const phone = inst?.telefono?.trim() || '';
+  return `
+    <div class="footer">
+      <span>${escapeHtml(left)}</span>
+      <span>${escapeHtml(website)}</span>
+      <span>${escapeHtml(phone)}</span>
+    </div>
+  `;
+}
+
+function buildSignatures(
+  firmas: Array<{ id: string; cargo: string; nombre?: string; aclaracion: string }>,
+): string {
+  if (!firmas || firmas.length === 0) return '';
+  return `
+    <div class="sigs">
+      ${firmas
+        .map(
+          (f) => `
+        <div class="sig-box">
+          <div class="sig-line">
+            ${f.nombre ? `<div style="font-size:8pt;color:#3A3A3A;">${escapeHtml(f.nombre)}</div>` : ''}
+            <div style="font-size:7pt;color:#3A3A3A;">${escapeHtml(f.cargo)}</div>
+            <div style="font-size:7pt;font-weight:700;text-transform:uppercase;color:#000;">${escapeHtml(f.aclaracion)}</div>
+          </div>
+        </div>`
+        )
+        .join('')}
     </div>
   `;
 }
 
 export async function shareOrdenPdf(orden: OrdenEntity, cfg: SystemConfig | null): Promise<void> {
   const specs = (orden.especificaciones ?? {}) as {
+    observaciones?: string[] | string;
     observaciones_lista?: string[];
     solucion_aplicada?: string;
-    tipo_servicio_custom?: string;
   };
-  const observaciones = Array.isArray(specs.observaciones_lista) ? specs.observaciones_lista : [];
-  const firmas = cfg?.firmasOrdenes ?? [
-    { id: '1', cargo: 'Funcionario Solicitante', aclaracion: 'Firma y C.I.' },
-    { id: '2', cargo: 'Técnico Responsable', aclaracion: 'Unidad de Soporte TI' },
-  ];
+  const obsRaw = specs.observaciones ?? specs.observaciones_lista;
+  const observaciones = Array.isArray(obsRaw)
+    ? obsRaw.map((o) => String(o).trim()).filter(Boolean)
+    : typeof obsRaw === 'string' && obsRaw.trim()
+      ? obsRaw.split(/\r?\n|·/).map((s) => s.trim()).filter(Boolean)
+      : [];
+
+  const firmas = (cfg?.firmasOrdenes ?? []).map((f) => {
+    let nombre = f.nombre?.trim() || '';
+    if (!nombre) {
+      const lower = f.cargo.toLowerCase();
+      if (lower.includes('solicitante') || lower.includes('custodio')) nombre = orden.funcionario.nombre;
+      else if (lower.includes('técnic') || lower.includes('tecnic') || lower.includes('responsable')) {
+        nombre = orden.tecnico?.name ?? '';
+      }
+    }
+    return { ...f, nombre };
+  });
+
+  const equipoWithIngreso = orden.equipo as OrdenEntity['equipo'] & { fecha_ingreso?: string | null };
 
   const html = `
     <!DOCTYPE html>
     <html lang="es">
     <head>
       <meta charset="utf-8" />
-      <style>
-        body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; padding: 26px; font-size: 11px; }
-        .sec { background: #f1f5f9; padding: 6px 10px; font-weight: 700; text-transform: uppercase; font-size: 10px; border-radius: 4px; margin: 14px 0 8px; }
-        table { width: 100%; border-collapse: collapse; }
-        td, th { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
-        th { background: #f8fafc; width: 26%; font-weight: 700; color: #334155; }
-        .sigs { display: flex; justify-content: space-around; gap: 20px; margin-top: 56px; }
-        .sig-box { flex: 1; text-align: center; border-top: 1px solid #334155; padding-top: 6px; font-size: 10px; }
-      </style>
+      <style>${SHARED_CSS}</style>
     </head>
     <body>
-      ${buildInstitutionalHeader(cfg, 'Orden de Servicio TI', orden.numero_orden, orden.fecha)}
+      ${buildHeader(cfg, `ORDEN DE SERVICIO ${orden.numero_orden}`, equipoWithIngreso.fecha_ingreso, orden.fecha)}
 
-      <div class="sec">1. Datos del Funcionario y Equipo Institucional</div>
-      <table>
+      <table class="grid">
         <tr>
-          <th>Funcionario</th>
-          <td>${escapeHtml(orden.funcionario.nombre)}</td>
-          <th>Agencia / Cargo</th>
-          <td>${escapeHtml(orden.funcionario.agencia?.nombre ?? '—')} · ${escapeHtml(orden.funcionario.cargo?.nombre ?? '—')}</td>
-        </tr>
-        <tr>
-          <th>Código de Activo</th>
-          <td><strong>${escapeHtml(orden.equipo.numero_etiqueta)}</strong></td>
-          <th>Serie</th>
-          <td>${escapeHtml(orden.equipo.numero_serie ?? 'S/N')}</td>
-        </tr>
-        <tr>
-          <th>Equipo</th>
-          <td colspan="3">${escapeHtml(orden.equipo.tipo_equipo.nombre)} · ${escapeHtml(orden.equipo.marca.nombre)} · ${escapeHtml(orden.equipo.modelo.nombre)}</td>
+          <td style="width:25%;"><span class="lbl">Fecha de Orden</span><span class="val">${escapeHtml(formatDateShort(orden.fecha))}</span></td>
+          <td style="width:25%;"><span class="lbl">Estado</span><span class="val">${escapeHtml(orden.estado.replace(/_/g, ' ').toUpperCase())}</span></td>
+          <td style="width:25%;"><span class="lbl">Prioridad</span><span class="val">${escapeHtml(orden.prioridad.toUpperCase())}</span></td>
+          <td style="width:25%;"><span class="lbl">Técnico Asignado</span><span class="val">${escapeHtml(orden.tecnico?.name ?? 'Sin asignar')}</span></td>
         </tr>
       </table>
 
-      <div class="sec">2. Parámetros de Atención Técnica</div>
-      <table>
+      <div class="sec-bar">DATOS DEL SOLICITANTE</div>
+      <table class="grid">
         <tr>
-          <th>Tipo de Servicio</th>
-          <td>${escapeHtml(specs.tipo_servicio_custom || orden.tipo_servicio)}</td>
-          <th>Prioridad / Estado</th>
-          <td style="text-transform:uppercase;">${escapeHtml(orden.prioridad)} · <strong>${escapeHtml(orden.estado)}</strong></td>
+          <td style="width:29%;"><span class="lbl">Solicitante</span><span class="val">${escapeHtml(orden.funcionario.nombre)}</span></td>
+          <td style="width:37%;"><span class="lbl">Cargo / Función</span><span class="val">${escapeHtml(orden.funcionario.cargo?.nombre ?? '—')}</span></td>
+          <td style="width:34%;"><span class="lbl">Agencia</span><span class="val">${escapeHtml(orden.funcionario.agencia?.nombre ?? '—')}</span></td>
         </tr>
-        <tr>
-          <th>Técnico Asignado</th>
-          <td colspan="3">${escapeHtml(orden.tecnico?.name ?? 'Pendiente de asignación')}</td>
-        </tr>
-        <tr>
-          <th>Diagnóstico / Motivo</th>
-          <td colspan="3">${escapeHtml(orden.diagnostico_inicial ?? 'Sin detalle registrado')}</td>
-        </tr>
-        ${
-          observaciones.length > 0
-            ? `<tr><th>Observaciones</th><td colspan="3">${observaciones
-                .map((o) => `• ${escapeHtml(o)}`)
-                .join('<br/>')}</td></tr>`
-            : ''
-        }
-        ${
-          specs.solucion_aplicada
-            ? `<tr><th>Solución Aplicada</th><td colspan="3">${escapeHtml(specs.solucion_aplicada)}</td></tr>`
-            : ''
-        }
       </table>
 
-      <div class="sigs">
-        ${firmas
-          .slice(0, 3)
-          .map(
-            (f) => `
-          <div class="sig-box">
-            <div style="font-weight:700;">${escapeHtml(f.cargo)}</div>
-            <div style="color:#64748b;">${escapeHtml(f.aclaracion)}</div>
-          </div>`
-          )
-          .join('')}
+      <div class="sec-bar">DATOS DEL EQUIPO</div>
+      <table class="grid">
+        <tr>
+          <td style="width:50%;"><span class="lbl">Código de Activo</span><span class="val">${escapeHtml(orden.equipo.numero_etiqueta)}</span></td>
+          <td style="width:50%;"><span class="lbl">Tipo de Equipo</span><span class="val">${escapeHtml(orden.equipo.tipo_equipo.nombre)}</span></td>
+        </tr>
+        <tr>
+          <td><span class="lbl">Marca y Modelo</span><span class="val">${escapeHtml(`${orden.equipo.marca.nombre} · ${orden.equipo.modelo.nombre}`)}</span></td>
+          <td><span class="lbl">N.º de Serie</span><span class="val">${escapeHtml(orden.equipo.numero_serie ?? '—')}</span></td>
+        </tr>
+      </table>
+
+      <div class="row-boxes">
+        <div class="content-box" style="min-height:175pt;">
+          <div class="sec-bar">DESCRIPCIÓN DE LA FALLA</div>
+          <div class="content-body">${escapeHtml(orden.diagnostico_inicial || '—')}</div>
+        </div>
+        <div class="content-box" style="min-height:175pt;">
+          <div class="sec-bar">OBSERVACIONES DE RECEPCIÓN</div>
+          <div class="content-body">${
+            observaciones.length > 0
+              ? observaciones.map((o) => `• ${escapeHtml(o)}`).join('\n')
+              : '—'
+          }</div>
+        </div>
       </div>
+
+      <div class="content-box" style="min-height:110pt;margin-top:6pt;">
+        <div class="sec-bar">SOLUCIÓN APLICADA (CIERRE DIRECTO)</div>
+        <div class="content-body">${escapeHtml(specs.solucion_aplicada || '—')}</div>
+      </div>
+
+      <div class="legal">
+        La presente orden autoriza la intervención técnica del equipo para su diagnóstico, mantenimiento o reparación conforme a las políticas institucionales de soporte y custodia de activos de Diaconía.
+      </div>
+
+      ${buildSignatures(firmas)}
+      ${buildFooter(cfg)}
     </body>
     </html>
   `;
@@ -179,78 +270,75 @@ export async function shareOrdenPdf(orden: OrdenEntity, cfg: SystemConfig | null
 
 export async function shareInformePdf(
   informe: InformeEntity,
-  cfg: SystemConfig | null
+  cfg: SystemConfig | null,
 ): Promise<void> {
-  const firmas = cfg?.firmasInformes ?? [
-    { id: '1', cargo: 'Técnico Evaluador', aclaracion: 'Firma y Sello Profesional' },
-    { id: '2', cargo: 'Jefatura de Sistemas', aclaracion: 'Visto Bueno y Aprobación' },
-  ];
+  const infWithNum = informe as InformeEntity & { numero_informe?: string | null };
+  const codigoInforme = infWithNum.numero_informe?.trim() || `INF-${1000 + informe.id - 1}`;
+
+  const firmas = (cfg?.firmasInformes ?? []).map((f) => {
+    let nombre = f.nombre?.trim() || '';
+    if (!nombre) {
+      const lower = f.cargo.toLowerCase();
+      if (lower.includes('técnic') || lower.includes('tecnic') || lower.includes('evaluador')) {
+        nombre = informe.tecnico.name;
+      }
+    }
+    return { ...f, nombre };
+  });
 
   const html = `
     <!DOCTYPE html>
     <html lang="es">
     <head>
       <meta charset="utf-8" />
-      <style>
-        body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; padding: 26px; font-size: 11px; line-height: 1.45; }
-        .sec { background: #f1f5f9; padding: 6px 10px; font-weight: 700; text-transform: uppercase; font-size: 10px; border-radius: 4px; margin: 14px 0 8px; }
-        table { width: 100%; border-collapse: collapse; }
-        td, th { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
-        th { background: #f8fafc; width: 25%; font-weight: 700; color: #334155; }
-        .box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 10px; white-space: pre-line; }
-        .sigs { display: flex; justify-content: space-around; gap: 20px; margin-top: 56px; }
-        .sig-box { flex: 1; text-align: center; border-top: 1px solid #334155; padding-top: 6px; font-size: 10px; }
-      </style>
+      <style>${SHARED_CSS}</style>
     </head>
     <body>
-      ${buildInstitutionalHeader(
-        cfg,
-        informe.tipo_informe || 'Informe Técnico',
-        `INF-${String(informe.id).padStart(4, '0')}`,
-        informe.fecha
-      )}
+      ${buildHeader(cfg, `INFORME TÉCNICO ${codigoInforme}`, undefined, informe.fecha)}
 
-      <div style="font-size:13px;font-weight:800;margin-bottom:8px;">${escapeHtml(informe.titulo)}</div>
-
-      <div class="sec">1. Referencia de Orden y Activo Evaluado</div>
-      <table>
+      <table class="grid">
         <tr>
-          <th>Orden Asociada</th>
-          <td><strong>${escapeHtml(informe.orden.numero_orden)}</strong></td>
-          <th>Técnico Autor</th>
-          <td>${escapeHtml(informe.tecnico.name)}</td>
-        </tr>
-        <tr>
-          <th>Custodio / Agencia</th>
-          <td colspan="3">${escapeHtml(informe.orden.funcionario.nombre)} · ${escapeHtml(informe.agencia?.nombre ?? informe.orden.funcionario.agencia?.nombre ?? '—')}</td>
-        </tr>
-        <tr>
-          <th>Equipo Institucional</th>
-          <td colspan="3"><strong>${escapeHtml(informe.orden.equipo.numero_etiqueta)}</strong> — ${escapeHtml(informe.orden.equipo.marca.nombre)} ${escapeHtml(informe.orden.equipo.modelo.nombre)}</td>
+          <td style="width:25%;"><span class="lbl">Fecha de Informe</span><span class="val">${escapeHtml(formatDateShort(informe.fecha))}</span></td>
+          <td style="width:25%;"><span class="lbl">Orden Asociada</span><span class="val">${escapeHtml(informe.orden.numero_orden)}</span></td>
+          <td style="width:25%;"><span class="lbl">Tipo de Informe</span><span class="val">${escapeHtml(informe.tipo_informe)}</span></td>
+          <td style="width:25%;"><span class="lbl">Técnico Evaluador</span><span class="val">${escapeHtml(informe.tecnico.name)}</span></td>
         </tr>
       </table>
 
-      <div class="sec">2. Antecedentes / Descripción</div>
-      <div class="box">${escapeHtml(informe.descripcion || 'Sin descripción adicional.')}</div>
+      <div class="sec-bar">DATOS DEL EQUIPO Y CUSTODIO</div>
+      <table class="grid">
+        <tr>
+          <td style="width:50%;"><span class="lbl">Título</span><span class="val">${escapeHtml(informe.titulo)}</span></td>
+          <td style="width:50%;"><span class="lbl">Custodio / Agencia</span><span class="val">${escapeHtml(`${informe.orden.funcionario.nombre} · ${informe.agencia?.nombre ?? informe.orden.funcionario.agencia?.nombre ?? '—'}`)}</span></td>
+        </tr>
+        <tr>
+          <td><span class="lbl">Código de Activo</span><span class="val">${escapeHtml(informe.orden.equipo.numero_etiqueta)}</span></td>
+          <td><span class="lbl">Marca y Modelo</span><span class="val">${escapeHtml(`${informe.orden.equipo.marca.nombre} · ${informe.orden.equipo.modelo.nombre}`)}</span></td>
+        </tr>
+      </table>
 
-      <div class="sec">3. Diagnóstico Técnico Final</div>
-      <div class="box">${escapeHtml(informe.diagnostico_final || 'Sin diagnóstico registrado.')}</div>
-
-      <div class="sec">4. Solución Aplicada y Conclusión</div>
-      <div class="box">${escapeHtml(informe.solucion_aplicada || 'Sin solución registrada.')}</div>
-
-      <div class="sigs">
-        ${firmas
-          .slice(0, 3)
-          .map(
-            (f) => `
-          <div class="sig-box">
-            <div style="font-weight:700;">${escapeHtml(f.cargo)}</div>
-            <div style="color:#64748b;">${escapeHtml(f.aclaracion)}</div>
-          </div>`
-          )
-          .join('')}
+      <div class="row-boxes">
+        <div class="content-box" style="min-height:165pt;">
+          <div class="sec-bar">DESCRIPCIÓN / ANTECEDENTES</div>
+          <div class="content-body">${escapeHtml(informe.descripcion || '—')}</div>
+        </div>
+        <div class="content-box" style="min-height:165pt;">
+          <div class="sec-bar">DIAGNÓSTICO FINAL</div>
+          <div class="content-body">${escapeHtml(informe.diagnostico_final || '—')}</div>
+        </div>
       </div>
+
+      <div class="content-box" style="min-height:120pt;margin-top:6pt;">
+        <div class="sec-bar">SOLUCIÓN APLICADA / RECOMENDACIONES</div>
+        <div class="content-body">${escapeHtml(informe.solucion_aplicada || '—')}</div>
+      </div>
+
+      <div class="legal">
+        El presente informe técnico certifica la evaluación, diagnóstico y acciones ejecutadas sobre el activo institucional conforme a las políticas de soporte y control de activos de Diaconía.
+      </div>
+
+      ${buildSignatures(firmas)}
+      ${buildFooter(cfg)}
     </body>
     </html>
   `;
@@ -260,12 +348,12 @@ export async function shareInformePdf(
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(uri, {
         mimeType: 'application/pdf',
-        dialogTitle: informe.titulo,
+        dialogTitle: `Informe ${codigoInforme}`,
       });
     } else {
       mobileToast.success(`PDF generado: ${uri}`);
     }
   } catch {
-    mobileToast.error('No se pudo exportar el PDF del informe');
+    mobileToast.error('No se pudo generar el PDF del informe');
   }
 }

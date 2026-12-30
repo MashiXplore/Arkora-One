@@ -6,6 +6,7 @@
 
 import { useState, useEffect } from 'react';
 import { useUsers, useDeleteUser } from '@/frontend/hooks/useUsers';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Column, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import { Edit2, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { UserWithRole } from '@/types/user.types';
@@ -17,6 +18,9 @@ export interface UsersTableProps {
 }
 
 export function UsersTable({ search, roleFilter, onEditUser }: UsersTableProps) {
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditUsers = canUpdate('users');
+  const canDeleteUsers = canDelete('users');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(10);
 
@@ -148,20 +152,24 @@ export function UsersTable({ search, roleFilter, onEditUser }: UsersTableProps) 
       minWidth: 70,
       cell: (row: UserWithRole) => (
         <div className="flex items-center justify-end gap-1">
-          <button
-            onClick={() => onEditUser(row)}
-            title="Editar usuario"
-            className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#0078d4] hover:bg-[#eff6fc] dark:hover:bg-[#002e5a]/40 transition-colors cursor-pointer"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#d83b01] hover:bg-[#fde7e9] dark:hover:bg-[#d83b01]/20 transition-colors cursor-pointer"
-            onClick={() => setUserToDelete(row)}
-            title="Eliminar usuario"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          {canEditUsers && (
+            <button
+              onClick={() => onEditUser(row)}
+              title="Editar usuario"
+              className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#0078d4] hover:bg-[#eff6fc] dark:hover:bg-[#002e5a]/40 transition-colors cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {canDeleteUsers && (
+            <button
+              className="h-7 w-7 rounded-[4px] flex items-center justify-center text-[#605e5c] hover:text-[#d83b01] hover:bg-[#fde7e9] dark:hover:bg-[#d83b01]/20 transition-colors cursor-pointer"
+              onClick={() => setUserToDelete(row)}
+              title="Eliminar usuario"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       ),
     },

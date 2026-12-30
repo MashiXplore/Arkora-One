@@ -14,10 +14,13 @@ import { SucursalesTab } from './SucursalesTab';
 import { AgenciasTab } from './AgenciasTab';
 import { CargosTab } from './CargosTab';
 import { Breadcrumbs, Button, Tabs } from '@/frontend/components/ui';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { UserPlus, Users, Building2, Building, Briefcase, EyeOff, BarChart3, Plus } from 'lucide-react';
 import type { FuncionarioWithRelations } from '@/types/funcionario.types';
 
 export function FuncionariosPage() {
+  const { canCreate } = useMyPermissions();
+  const canCreateFunc = canCreate('funcionarios');
   const [activeTab, setActiveTab] = useState('funcionarios');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isCreateSucursalOpen, setIsCreateSucursalOpen] = useState(false);
@@ -93,7 +96,7 @@ export function FuncionariosPage() {
             {showMetrics ? 'Ocultar Métricas' : 'Mostrar Métricas'}
           </Button>
 
-          {activeTab === 'funcionarios' && (
+          {canCreateFunc && activeTab === 'funcionarios' && (
             <Button
               id="btn-new-funcionario"
               variant="primary"
@@ -105,7 +108,7 @@ export function FuncionariosPage() {
             </Button>
           )}
 
-          {activeTab === 'sucursales' && (
+          {canCreateFunc && activeTab === 'sucursales' && (
             <Button
               id="btn-new-sucursal"
               variant="primary"
@@ -117,7 +120,7 @@ export function FuncionariosPage() {
             </Button>
           )}
 
-          {activeTab === 'agencias' && (
+          {canCreateFunc && activeTab === 'agencias' && (
             <Button
               id="btn-new-agencia"
               variant="primary"
@@ -129,7 +132,7 @@ export function FuncionariosPage() {
             </Button>
           )}
 
-          {activeTab === 'cargos' && (
+          {canCreateFunc && activeTab === 'cargos' && (
             <Button
               id="btn-new-cargo"
               variant="primary"

@@ -15,6 +15,8 @@ export interface InstitucionConfig {
   subtitulo: string;
   departamento: string;
   ciudad: string;
+  sitioWeb?: string;
+  telefono?: string;
   logoSistema?: string | null; // Logo del sistema Arkora TI
   logoInformes?: string | null; // Logo institucional Diaconía para PDF/informes
   usarLogoSistemaComoPrincipal?: boolean; // Check para activar como logo principal en sidebar, navbar y pestaña del navegador
@@ -106,9 +108,11 @@ export const DEFAULT_CONFIG: SystemConfig = {
   ],
   institucion: {
     nombre: 'Diaconía FRIF - IFD',
-    subtitulo: 'Entidad Financiera de Desarrollo',
+    subtitulo: 'Infraestructura y Soporte Técnico',
     departamento: 'Departamento de Tecnologías de Información y Comunicaciones',
     ciudad: 'Bolivia',
+    sitioWeb: 'www.diaconia.org.bo',
+    telefono: '',
     logoSistema: null,
     logoInformes: null,
     usarLogoSistemaComoPrincipal: true,

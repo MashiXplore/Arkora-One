@@ -10,6 +10,7 @@ import {
   useDeleteIncidencia,
   useEscalarIncidencia,
 } from '@/frontend/hooks/useIncidencias';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { Table, Column, Badge, Button, ConfirmDialog, showToast } from '@/frontend/components/ui';
 import {
   Edit2,
@@ -49,6 +50,9 @@ export function IncidenciasTable({
   const [pageSize, setPageSize] = useState<number>(10);
   const [itemToDelete, setItemToDelete] = useState<IncidenciaWithRelations | null>(null);
   const [itemToEscalate, setItemToEscalate] = useState<IncidenciaWithRelations | null>(null);
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditIncidencia = canUpdate('incidents');
+  const canDeleteIncidencia = canDelete('incidents');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -268,7 +272,7 @@ export function IncidenciasTable({
             >
               <History className="w-3.5 h-3.5" />
             </Button>
-            {canEscalate && (
+            {canEscalate && canEditIncidencia && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -279,24 +283,28 @@ export function IncidenciasTable({
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-1 text-slate-600 dark:text-slate-300"
-              onClick={() => onEdit(row)}
-              title="Editar / Resolver"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"
-              onClick={() => setItemToDelete(row)}
-              title="Eliminar"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
+            {canEditIncidencia && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-1 text-slate-600 dark:text-slate-300"
+                onClick={() => onEdit(row)}
+                title="Editar / Resolver"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </Button>
+            )}
+            {canDeleteIncidencia && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60"
+                onClick={() => setItemToDelete(row)}
+                title="Eliminar"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
+            )}
           </div>
         );
       },

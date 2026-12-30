@@ -5,14 +5,14 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
-import { requirePermission } from '@/backend/middleware/permission.middleware';
+import { requireAnyPermission } from '@/backend/middleware/permission.middleware';
 import { ordenService } from '@/backend/services/orden.service';
 import { createInformeSchema } from '@/backend/validators/orden.validator';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'work-orders', 'read');
+    const denied = await requireAnyPermission(session, ['informes', 'work-orders'], 'read');
     if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'work-orders', 'create');
+    const denied = await requireAnyPermission(session, ['informes', 'work-orders'], 'create');
     if (denied) return denied;
     if (!session) {
       return NextResponse.json(

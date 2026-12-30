@@ -5,7 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
-import { requirePermission } from '@/backend/middleware/permission.middleware';
+import { requirePermission, requireAnyPermission } from '@/backend/middleware/permission.middleware';
 import { equipoService } from '@/backend/services/equipo.service';
 import { createEquipoSchema } from '@/backend/validators/equipo.validator';
 import type { EstadoOperativo } from '@prisma/client';
@@ -13,7 +13,11 @@ import type { EstadoOperativo } from '@prisma/client';
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'inventory', 'read');
+    const denied = await requireAnyPermission(
+      session,
+      ['inventory', 'work-orders', 'incidents', 'informes', 'visitas', 'agente-arkora'],
+      'read'
+    );
     if (denied) return denied;
 
     const { searchParams } = new URL(request.url);

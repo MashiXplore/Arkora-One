@@ -35,3 +35,13 @@ export interface UpdatePermissionPayload {
   canUpdate?: boolean;
   canDelete?: boolean;
 }
+
+export interface CreateRolePayload {
+  name: string;
+  description?: string | null;
+}
+
+export interface UpdateRolePayload {
+  name?: string;
+  description?: string | null;
+}

@@ -1,7 +1,12 @@
 // src/types/user.types.ts
 // Tipos del módulo de Usuarios y Autenticación
 
-export type UserRole = 'ADMINISTRADOR' | 'TECNICO' | 'SUPERVISOR' | 'SOLICITANTE';
+export type UserRole =
+  | 'ADMINISTRADOR'
+  | 'TECNICO'
+  | 'SUPERVISOR'
+  | 'SOLICITANTE'
+  | (string & {});
 
 export interface Role {
   id: number;

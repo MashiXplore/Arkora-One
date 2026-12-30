@@ -1,6 +1,5 @@
 // src/frontend/components/modules/asignaciones/AsignacionPrintModal.tsx
-// Ficha / Acta Oficial de Asignación y Entrega de Activo TI con diseño corporativo institucional
-// Cumple con la Regla 14 de AGENTS.md: Estándar Visual de Documentos y Visores PDF con PDF real descargable en tamaño Carta (Letter)
+// Acta Oficial de Asignación y Entrega de Activo TI — estándar arkora-pdf-design (#10263F, 1 sola hoja Carta)
 
 'use client';
 
@@ -9,33 +8,46 @@ import { Modal, Button, showToast } from '@/frontend/components/ui';
 import {
   Download,
   Eye,
+  Calendar,
   User,
-  Laptop,
-  FileText,
-  MapPin,
-  Globe,
-  Phone,
-  Mail,
   Briefcase,
+  Phone,
   Building2,
+  MapPin,
+  Mail,
+  Tag,
+  Laptop,
   Hash,
-  Cpu,
+  Settings,
+  CheckCircle2,
+  FileText,
+  Eye as EyeIcon,
 } from 'lucide-react';
 import type { EquipoWithRelations } from '@/types/equipo.types';
-import { DEFAULT_CONFIG } from '@/types/config.types';
 import { useConfig } from '@/frontend/hooks/useConfig';
 import {
   downloadElementAsPdf,
   downloadPdfBlob,
-  openElementPdfPreview,
   generateElementPdfBlobUrl,
 } from '@/frontend/utils/pdfGenerator';
+import { calcularAntiguedad, formatPdfDate } from '@/frontend/utils/antiguedad';
+import {
+  CorporatePdfShell,
+  PdfSectionBar,
+  PdfFieldCell,
+  PdfAutoFitBox,
+  PdfSignatureGrid,
+  type PdfSignatureItem,
+} from '@/frontend/components/pdf';
 
 export interface AsignacionPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   equipo: EquipoWithRelations | null;
 }
+
+const iconDark = { size: 12, strokeWidth: 1.25, color: '#000000' };
+const iconLight = { size: 11, strokeWidth: 1.35, color: '#FFFFFF' };
 
 export function AsignacionPrintModal({
   isOpen,
@@ -47,7 +59,6 @@ export function AsignacionPrintModal({
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'document' | 'pdf'>('document');
 
-  // Limpiar el PDF en memoria cuando se modifica la configuración o se abre el modal
   useEffect(() => {
     setPdfBlobUrl(null);
     if (!isOpen) {
@@ -55,94 +66,69 @@ export function AsignacionPrintModal({
     }
   }, [isOpen, config, equipo]);
 
-  // Hook incondicional para evaluar especificaciones si aplica
-  const specs = useMemo<Record<string, string>>(() => {
-    if (!equipo || !equipo.especificaciones) return {};
-    if (typeof equipo.especificaciones === 'object') {
-      const result: Record<string, string> = {};
-      for (const [k, v] of Object.entries(equipo.especificaciones)) {
-        if (v !== undefined && v !== null && typeof v !== 'object') {
-          result[k] = String(v);
+  const specs = useMemo<Array<[string, string]>>(() => {
+    if (!equipo?.especificaciones) return [];
+    let obj: Record<string, unknown> | null = null;
+    if (typeof equipo.especificaciones === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(equipo.especificaciones);
+        if (typeof parsed === 'object' && parsed !== null) {
+          obj = parsed as Record<string, unknown>;
+        }
+      } catch {
+        obj = null;
+      }
+    } else if (typeof equipo.especificaciones === 'object') {
+      obj = equipo.especificaciones as Record<string, unknown>;
+    }
+    if (!obj) return [];
+    const entries: Array<[string, string]> = [];
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined && v !== null && typeof v !== 'object' && String(v).trim() !== '') {
+        entries.push([k.replace(/_/g, ' '), String(v)]);
+      }
+    }
+    return entries;
+  }, [equipo?.especificaciones]);
+
+  const antiguedad = useMemo(
+    () => calcularAntiguedad(equipo?.fecha_ingreso || equipo?.createdAt, new Date()),
+    [equipo?.fecha_ingreso, equipo?.createdAt],
+  );
+
+  const firmasResueltas = useMemo<PdfSignatureItem[]>(() => {
+    const base = config.firmasAsignaciones || [];
+    return base.map((firma) => {
+      let resolvedName = firma.nombre?.trim() || '';
+      if (!resolvedName) {
+        const cargoLower = firma.cargo.toLowerCase();
+        if (cargoLower.includes('custodio') || cargoLower.includes('recibe') || cargoLower.includes('recepción')) {
+          resolvedName = equipo?.funcionario?.nombre || '';
         }
       }
-      return result;
-    }
-    return {};
-  }, [equipo?.especificaciones]);
+      return { ...firma, resolvedName };
+    });
+  }, [config.firmasAsignaciones, equipo?.funcionario?.nombre]);
 
   if (!isOpen || !equipo) return null;
 
-  const institucion = config.institucion;
-
-  // Fecha formal en formato DD/MM/AAAA
-  const currentDateFormatted = new Date().toLocaleDateString('es-BO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-
-  // Cálculo exacto de resta entre fecha de incorporación y fecha actual
-  // Devuelve los años en número grande y los meses/días en números pequeños
-  const getAntiguedadDetallada = (fecha: string | Date | null | undefined) => {
-    const rawDate = fecha ? new Date(fecha) : new Date(equipo.createdAt);
-    if (isNaN(rawDate.getTime())) {
-      return {
-        years: 0,
-        months: 0,
-        days: 0,
-        textoAnio: '0 AÑOS',
-        textoMesesDias: '0 meses y 0 días',
-        fechaIngreso: 'No registrada',
-      };
-    }
-
-    const hoy = new Date();
-    let years = hoy.getFullYear() - rawDate.getFullYear();
-    let months = hoy.getMonth() - rawDate.getMonth();
-    let days = hoy.getDate() - rawDate.getDate();
-
-    if (days < 0) {
-      months -= 1;
-      const prevMonthLastDay = new Date(hoy.getFullYear(), hoy.getMonth(), 0).getDate();
-      days += prevMonthLastDay;
-    }
-    if (months < 0) {
-      years -= 1;
-      months += 12;
-    }
-
-    if (years < 0) {
-      years = 0;
-      months = 0;
-      days = 0;
-    }
-
-    const textoAnio = `${years} ${years === 1 ? 'AÑO' : 'AÑOS'}`;
-    const textoMesesDias = `${months} ${months === 1 ? 'mes' : 'meses'} y ${days} ${days === 1 ? 'día' : 'días'}`;
-    const fechaIngreso = rawDate.toLocaleDateString('es-BO', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-
-    return { years, months, days, textoAnio, textoMesesDias, fechaIngreso };
-  };
-
-  const antiguedad = getAntiguedadDetallada(equipo.fecha_ingreso);
+  const pdfElementId = 'printable-acta-asignacion';
+  const filename = `Acta-Asignacion-${equipo.numero_etiqueta}.pdf`;
+  const funcionario = equipo.funcionario;
+  const marcaModelo = [equipo.marca?.nombre, equipo.modelo?.nombre].filter(Boolean).join(' · ');
+  const agenciaArea = [funcionario?.agencia?.nombre, funcionario?.departamento_area]
+    .filter(Boolean)
+    .join(' · ');
 
   const handleDownloadPdf = async () => {
-    const filename = `Acta-Asignacion-${equipo.numero_etiqueta}.pdf`;
     try {
       setIsPdfLoading(true);
-      // Si el PDF real ya fue generado en memoria (en el visor), se descarga directamente
       if (pdfBlobUrl) {
         downloadPdfBlob(pdfBlobUrl, filename);
         showToast.success('PDF del Acta de Asignación descargado exitosamente');
         return;
       }
-
-      // Si no, se captura directamente el elemento en tamaño Carta
-      await downloadElementAsPdf('printable-acta-asignacion', filename, {
+      await downloadElementAsPdf(pdfElementId, filename, {
         title: `Acta de Asignación ${equipo.numero_etiqueta}`,
         format: 'letter',
         scale: 2.5,
@@ -162,9 +148,8 @@ export function AsignacionPrintModal({
         setViewMode('pdf');
         return;
       }
-
       setIsPdfLoading(true);
-      const url = await generateElementPdfBlobUrl('printable-acta-asignacion', {
+      const url = await generateElementPdfBlobUrl(pdfElementId, {
         title: `Acta-Asignacion-${equipo.numero_etiqueta}`,
         format: 'letter',
         scale: 2.5,
@@ -187,8 +172,7 @@ export function AsignacionPrintModal({
         window.open(pdfBlobUrl, '_blank');
         return;
       }
-
-      const url = await generateElementPdfBlobUrl('printable-acta-asignacion', {
+      const url = await generateElementPdfBlobUrl(pdfElementId, {
         title: `Acta de Asignación ${equipo.numero_etiqueta}`,
         format: 'letter',
         scale: 2.5,
@@ -204,23 +188,16 @@ export function AsignacionPrintModal({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Acta Oficial de Asignación y Entrega de Activo TI"
-      size="2xl"
-    >
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl" hideHeader={true}>
       <div className="space-y-3">
-        {/* Barra superior fija de controles para PDF Real */}
-        <div className="flex items-center justify-between gap-2 p-2 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80">
-          {/* Selector de Modo: Vista Documento vs Visor PDF */}
-          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2 p-2 bg-slate-100 dark:bg-slate-800/90 rounded-[6px] border border-slate-200 dark:border-slate-700/80">
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-[4px] border border-slate-200 dark:border-slate-800">
             <Button
               type="button"
               variant={viewMode === 'document' ? 'primary' : 'ghost'}
               size="sm"
               onClick={() => setViewMode('document')}
-              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+              className="py-1 px-2.5 h-7 rounded-[4px] text-xs font-semibold"
             >
               Vista Documento
             </Button>
@@ -230,13 +207,12 @@ export function AsignacionPrintModal({
               size="sm"
               onClick={handleViewPdfReal}
               isLoading={isPdfLoading && viewMode !== 'pdf'}
-              className="py-1 px-2.5 h-7 rounded-md text-xs font-semibold"
+              className="py-1 px-2.5 h-7 rounded-[4px] text-xs font-semibold"
             >
               Visor PDF Real
             </Button>
           </div>
 
-          {/* Botones de Acción PDF Real */}
           <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="outline"
@@ -244,485 +220,184 @@ export function AsignacionPrintModal({
               leftIcon={<Eye className="w-3.5 h-3.5" />}
               onClick={handleOpenPdfNewTab}
               isLoading={isPdfLoading}
-              title="Abrir archivo PDF real en pestaña"
             >
               Abrir PDF
             </Button>
-
             <Button
               variant="primary"
               size="sm"
               leftIcon={<Download className="w-3.5 h-3.5" />}
               onClick={handleDownloadPdf}
               isLoading={isPdfLoading}
-              title="Descargar archivo PDF al disco"
             >
               Descargar PDF
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              Cerrar
             </Button>
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════
-            SOLO SE MUESTRA UNA VISTA A LA VEZ: NUNCA DUPLICADAS
-           ══════════════════════════════════════════════════════════════ */}
         {viewMode === 'pdf' ? (
-          /* Visor PDF Real: se muestra EXCLUSIVAMENTE cuando viewMode === 'pdf' */
-          <div className="w-full h-[75vh] rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 shadow-inner bg-slate-900">
-            {pdfBlobUrl ? (
+          <div className="w-full h-[76vh] rounded-[6px] overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-900">
+            {pdfBlobUrl && (
               <iframe
                 src={pdfBlobUrl}
-                title="Visor PDF Real"
                 className="w-full h-full border-0"
+                title={`PDF Acta ${equipo.numero_etiqueta}`}
               />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center text-slate-300 gap-2">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-500" />
-                <span className="text-xs font-semibold">Generando Visor PDF Real...</span>
-              </div>
             )}
           </div>
         ) : (
-          /* ══════════════════════════════════════════════════════════════
-              HOJA BLANCA FORMAL DEL DOCUMENTO EN TAMAÑO CARTA (LETTER)
-              Dimensionada a 800px × 1035px (proporción 1:1.294 de Carta)
-              Con flex-col justify-between para cubrir toda la hoja Carta
-             ══════════════════════════════════════════════════════════════ */
-          <div
-            id="printable-acta-asignacion"
-            className="bg-white text-slate-900 p-6 sm:p-7 border border-slate-200 rounded-xl shadow-xs text-xs font-sans print:border-none print:shadow-none print:p-0 print:m-0 w-full max-w-[800px] mx-auto min-h-[1035px] flex flex-col justify-between"
-          >
-            {/* SECCIÓN SUPERIOR Y CENTRAL DEL DOCUMENTO */}
-            <div className="space-y-3">
-              {/* 1. MEMBRETE OFICIAL Y RECUADRO DE CONTROL */}
-              <div className="flex items-center justify-between gap-4">
-                {/* Logotipo y Título de Departamento */}
-                <div className="flex items-center gap-3">
-                  {institucion.logoInformes || institucion.logoSistema ? (
-                    <div className="h-12 max-w-[140px] flex items-center justify-center shrink-0">
-                      <img
-                        crossOrigin="anonymous"
-                        src={institucion.logoInformes || institucion.logoSistema || ''}
-                        alt={institucion.nombre}
-                        className="max-h-12 max-w-[140px] object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0d2a4a] to-cyan-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-xs">
-                        D
-                      </div>
-                      <div>
-                        <h2 className="text-base font-black tracking-tight text-[#0d2a4a] leading-tight">
-                          Diaconía
-                        </h2>
-                        <p className="text-[10px] text-cyan-700 font-semibold tracking-wide">
-                          Servimos con propósito
-                        </p>
-                      </div>
-                    </div>
-                  )}
+          <div className="overflow-auto max-h-[78vh] bg-slate-200/70 dark:bg-slate-900/70 p-3 rounded-[6px]">
+            <CorporatePdfShell
+              id={pdfElementId}
+              documentTitle={`ACTA DE ASIGNACIÓN ${equipo.numero_etiqueta}`}
+              institucion={config.institucion}
+              areaSubtitle="Infraestructura y Soporte Técnico"
+              antiguedad={antiguedad}
+              legalNote="El funcionario custodio declara recibir el equipo institucional en las condiciones descritas, comprometiéndose a su uso adecuado y resguardo conforme a las políticas de custodia de activos de Diaconía."
+            >
+              {/* Fila de 3 celdas de control */}
+              <div className="grid shrink-0" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                <PdfFieldCell
+                  label="FECHA DE EMISIÓN"
+                  value={formatPdfDate(new Date())}
+                  icon={<Calendar {...iconDark} />}
+                />
+                <PdfFieldCell
+                  label="ESTADO OPERATIVO"
+                  value={equipo.estado_operativo?.replace(/_/g, ' ').toUpperCase()}
+                  icon={<CheckCircle2 {...iconDark} />}
+                />
+                <PdfFieldCell
+                  label="FECHA DE INCORPORACIÓN"
+                  value={formatPdfDate(equipo.fecha_ingreso)}
+                  icon={<Calendar {...iconDark} />}
+                />
+              </div>
 
-                  <div className="h-9 w-[1.5px] bg-slate-300 mx-1 hidden sm:block" />
-
-                  <div className="flex flex-col justify-center">
-                    <span className="text-xs font-bold text-slate-800 leading-tight">
-                      {institucion.departamento || 'Departamento de Tecnologías de la Información'}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">
-                      {institucion.nombre}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Recuadro de Metadatos Dividido en Dos Partes */}
-                <div className="bg-slate-100/90 border border-slate-200/90 rounded-xl p-2.5 flex items-center gap-3.5 shrink-0 shadow-2xs">
-                  {/* Parte 1: Código en números grandes y Fecha en tamaño estándar */}
-                  <div className="pr-3.5 border-r border-slate-300 space-y-0.5">
-                    <div>
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
-                        Código de Acta
-                      </span>
-                      <span className="text-sm sm:text-base font-black font-mono text-[#0d2a4a] tracking-tight block leading-tight">
-                        TI-ASS-{equipo.numero_etiqueta}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 pt-0.5 text-[11px] text-slate-700">
-                      <div>
-                        <span className="font-bold text-slate-900">Fecha:</span>{' '}
-                        <span className="text-slate-700">{currentDateFormatted}</span>
-                      </div>
-                      <span className="text-slate-300">•</span>
-                      <div>
-                        <span className="font-bold text-slate-900">Versión:</span>{' '}
-                        <span className="text-slate-600">1.0</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Parte 2: El año en número grande y abajo en números/letras pequeñas los meses y días */}
-                  <div className="pl-0.5 text-center sm:text-left min-w-[105px]">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block leading-tight">
-                      Antigüedad
-                    </span>
-                    <div className="flex items-baseline gap-1 my-0.5 justify-center sm:justify-start">
-                      <span className="text-2xl font-black text-[#0d2a4a] leading-none">
-                        {antiguedad.years}
-                      </span>
-                      <span className="text-xs font-black text-slate-700 tracking-wide uppercase">
-                        {antiguedad.years === 1 ? 'AÑO' : 'AÑOS'}
-                      </span>
-                    </div>
-                    <span className="text-[9px] font-bold text-slate-500 block leading-tight">
-                      {antiguedad.textoMesesDias}
-                    </span>
-                  </div>
+              {/* DATOS DEL CUSTODIO */}
+              <div className="shrink-0">
+                <PdfSectionBar title="DATOS DEL FUNCIONARIO CUSTODIO" icon={<User {...iconLight} />} />
+                <div className="grid" style={{ gridTemplateColumns: '29% 37% 34%' }}>
+                  <PdfFieldCell
+                    label="FUNCIONARIO"
+                    value={funcionario?.nombre || 'Sin asignar'}
+                    icon={<User {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="CARGO / FUNCIÓN"
+                    value={funcionario?.cargo?.nombre}
+                    icon={<Briefcase {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="TELÉFONO / CELULAR"
+                    value={funcionario?.telefono}
+                    icon={<Phone {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="SUCURSAL"
+                    value={funcionario?.agencia?.sucursal?.nombre}
+                    icon={<Building2 {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="AGENCIA / ÁREA"
+                    value={agenciaArea}
+                    icon={<MapPin {...iconDark} />}
+                  />
+                  <PdfFieldCell
+                    label="CORREO CORPORATIVO"
+                    value={funcionario?.correo}
+                    icon={<Mail {...iconDark} />}
+                  />
                 </div>
               </div>
 
-              {/* 2. BARRA DE TÍTULO PRINCIPAL (Navy con Acento Cian) */}
-              <div className="pt-0.5">
-                <div className="bg-[#0d2a4a] text-white py-1.5 px-4 rounded-lg text-center shadow-2xs">
-                  <h1 className="text-sm font-black uppercase tracking-wider text-white">
-                    ACTA DE ASIGNACIÓN Y ENTREGA DE ACTIVO TI
-                  </h1>
-                </div>
-                <div className="h-1 bg-cyan-600 rounded-full w-full mt-1.5" />
-              </div>
-
-              {/* 3. TARJETA: DATOS DEL FUNCIONARIO CON ICONOS Y DETALLES */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
-                  <User className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Datos del Funcionario (Custodio)</span>
-                </div>
-                <div className="p-2.5 grid grid-cols-3 gap-x-3 text-xs divide-x divide-slate-200">
-                  {/* Columna 1: Identificación Personal y Cargo */}
-                  <div className="space-y-1.5 pr-2">
-                    <div className="flex items-start gap-1.5">
-                      <User className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Funcionario:
-                        </span>
-                        <span className="text-slate-900 font-bold text-xs">
-                          {equipo.funcionario?.nombre || 'Custodio no asignado'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <Briefcase className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Cargo:
-                        </span>
-                        <span className="text-slate-700 text-xs font-semibold">
-                          {equipo.funcionario?.cargo?.nombre || 'Personal Institucional'}
-                        </span>
-                      </div>
-                    </div>
+              {/* DATOS DEL EQUIPO + FOTO */}
+              <div className="shrink-0">
+                <PdfSectionBar title="DATOS DEL EQUIPO ASIGNADO" icon={<Laptop {...iconLight} />} />
+                <div className="flex w-full">
+                  <div className="grid flex-1 min-w-0" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    <PdfFieldCell
+                      label="CÓDIGO DE ACTIVO"
+                      value={equipo.numero_etiqueta}
+                      icon={<Tag {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="TIPO DE EQUIPO"
+                      value={equipo.tipo_equipo?.nombre}
+                      icon={<Laptop {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="MARCA Y MODELO"
+                      value={marcaModelo}
+                      icon={<Settings {...iconDark} />}
+                    />
+                    <PdfFieldCell
+                      label="N.º DE SERIE"
+                      value={equipo.numero_serie}
+                      icon={<Hash {...iconDark} />}
+                    />
                   </div>
-
-                  {/* Columna 2: Ubicación Institucional */}
-                  <div className="space-y-1.5 px-3">
-                    <div className="flex items-start gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Sucursal:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium">
-                          {equipo.funcionario?.agencia?.sucursal?.nombre || 'Sede Central'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Agencia / Área:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium">
-                          {equipo.funcionario?.agencia?.nombre || 'Sede Operativa'}
-                          {equipo.funcionario?.departamento_area ? ` · ${equipo.funcionario.departamento_area}` : ''}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Columna 3: Medios de Contacto */}
-                  <div className="space-y-1.5 pl-3">
-                    <div className="flex items-start gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Teléfono / Celular:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium font-mono">
-                          {equipo.funcionario?.telefono || 'No registrado'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-cyan-700 mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-bold text-slate-900 block text-[10px] uppercase tracking-wider text-slate-500">
-                          Correo Corporativo:
-                        </span>
-                        <span className="text-slate-700 text-xs font-medium truncate block max-w-[190px]">
-                          {equipo.funcionario?.correo || 'No registrado'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. TARJETA: INFORMACIÓN DEL ACTIVO CON ESTRUCTURA DE 3 BLOQUES */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
-                  <Laptop className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Información del Activo TI</span>
-                </div>
-
-                <div className="p-3 grid grid-cols-12 gap-3 items-center">
-                  {/* Bloque 1: Código de Activo y Serial */}
-                  <div className="col-span-5 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                        Código de Activo:
-                      </span>
-                      <span className="text-sm font-black font-mono text-blue-700 tracking-tight block">
-                        {equipo.numero_etiqueta}
-                      </span>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-1.5 flex flex-row items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                          <Hash className="w-3 h-3 text-slate-400" />
-                          N.° de Serie:
-                        </span>
-                        <span className="text-xs font-mono font-semibold text-slate-800">
-                          {equipo.numero_serie || 'Sin número de serie'}
-                        </span>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
-                          Incorporación:
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-700">
-                          {antiguedad.fechaIngreso}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bloque 2: Tipo de Equipo, Marca y Modelo */}
-                  <div className="col-span-4 bg-slate-50 border border-slate-200/90 rounded-lg p-2.5 space-y-1.5">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                        <Laptop className="w-3 h-3 text-cyan-700" />
-                        Tipo de Equipo:
-                      </span>
-                      <span className="text-xs font-bold text-slate-900 block">
-                        {equipo.tipo_equipo?.nombre || 'Equipo Informático'}
-                      </span>
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                        <Cpu className="w-3 h-3 text-cyan-700" />
-                        Marca y Modelo:
-                      </span>
-                      <span className="text-xs font-semibold text-slate-800 block">
-                        {equipo.marca?.nombre} · {equipo.modelo?.nombre}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bloque 3: Fotografía / Ilustración del Equipo */}
-                  <div className="col-span-3 flex flex-col items-center justify-center">
+                  <div
+                    className="shrink-0 bg-white flex items-center justify-center overflow-hidden p-[4pt]"
+                    style={{ width: '104pt', border: '0.8pt solid #000000' }}
+                  >
                     {equipo.imagen ? (
-                      <div className="border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex flex-col items-center">
-                        <img
-                          crossOrigin="anonymous"
-                          src={equipo.imagen}
-                          alt={equipo.numero_etiqueta}
-                          className="h-16 w-24 object-contain rounded"
-                        />
-                        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-                          Fotografía de Activo
-                        </span>
-                      </div>
-                    ) : equipo.marca?.imagen ? (
-                      <div className="border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex flex-col items-center">
-                        <img
-                          crossOrigin="anonymous"
-                          src={equipo.marca.imagen}
-                          alt={equipo.marca.nombre}
-                          className="h-16 w-24 object-contain rounded"
-                        />
-                        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-                          Ilustración de Marca
-                        </span>
-                      </div>
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={equipo.imagen}
+                        alt={equipo.numero_etiqueta}
+                        className="w-full h-full object-contain max-h-[54pt]"
+                      />
                     ) : (
-                      <div className="h-18 w-24 rounded-lg border border-slate-200 bg-slate-50 flex flex-col items-center justify-center p-1.5 shadow-2xs text-center">
-                        <Laptop className="w-7 h-7 text-[#0d2a4a] opacity-80" />
-                        <span className="text-[8.5px] font-bold text-slate-500 mt-1 uppercase tracking-wider">
-                          Activo TI
-                        </span>
+                      <div className="flex flex-col items-center justify-center text-center gap-[3pt]">
+                        <Laptop size={22} strokeWidth={1.1} color="#9CA3AF" />
+                        <span style={{ fontSize: '6.5pt', color: '#6B7280' }}>Sin fotografía</span>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* 5. TARJETA: OBSERVACIONES (Conservada) */}
-              <div className="rounded-lg overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                <div className="bg-[#0d2a4a] text-white px-3 py-1.5 flex items-center gap-2 font-bold text-[11px] uppercase tracking-wide">
-                  <FileText className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Observaciones</span>
-                </div>
-                <div className="p-2.5 text-xs text-slate-700 leading-relaxed min-h-[42px]">
-                  {equipo.observaciones?.trim() ||
-                    'Se entrega equipo en óptimas condiciones físicas y operativas, con accesorios requeridos para sus funciones institucionales.'}
-                </div>
+              {/* ESPECIFICACIONES TÉCNICAS */}
+              <PdfAutoFitBox
+                title="ESPECIFICACIONES TÉCNICAS DEL ACTIVO"
+                icon={<FileText {...iconLight} />}
+                height="185pt"
+                contentKey={specs.map((s) => s.join(':')).join('|')}
+              >
+                {specs.length > 0 ? (
+                  <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '4pt 12pt' }}>
+                    {specs.map(([k, v]) => (
+                      <div key={k} className="break-words">
+                        <strong className="uppercase text-black">{k}:</strong> {v}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  '—'
+                )}
+              </PdfAutoFitBox>
+
+              {/* OBSERVACIONES DE ENTREGA */}
+              <PdfAutoFitBox
+                title="OBSERVACIONES Y CONDICIONES DE ENTREGA"
+                icon={<EyeIcon {...iconLight} />}
+                className="flex-1 min-h-[110pt]"
+                contentKey={equipo.observaciones || ''}
+              >
+                {equipo.observaciones?.trim() || '—'}
+              </PdfAutoFitBox>
+
+              {/* Firmas dinámicas según Configuración */}
+              <div className="shrink-0">
+                <PdfSignatureGrid firmas={firmasResueltas} />
               </div>
-
-              {/* 6. DECLARACIÓN DE COMPROMISO Y CUSTODIA */}
-              <p className="text-[10px] text-slate-600 text-center leading-relaxed px-4 pt-1">
-                Por medio de la presente, se hace constar la entrega del activo detallado anteriormente, comprometiéndose el funcionario a su buen uso, cuidado y devolución al finalizar su relación laboral o cuando la institución lo solicite.
-              </p>
-            </div>
-
-            {/* SECCIÓN INFERIOR ANCLADA: FIRMAS CONFIGURADAS Y PIE DE PÁGINA */}
-            <div className="space-y-3 pt-3">
-              {/* 7. CUADRO DE FIRMAS DINÁMICAS (100% Desde Configuración del Sistema) */}
-              {(() => {
-                const firmas =
-                  config.firmasAsignaciones && config.firmasAsignaciones.length > 0
-                    ? config.firmasAsignaciones
-                    : DEFAULT_CONFIG.firmasAsignaciones;
-
-                // Retorna las columnas exactas según la cantidad de firmas configuradas
-                const getGridColsClass = (count: number) => {
-                  switch (count) {
-                    case 1:
-                      return 'grid-cols-1 max-w-xs mx-auto';
-                    case 2:
-                      return 'grid-cols-2 max-w-lg mx-auto';
-                    case 3:
-                      return 'grid-cols-3';
-                    case 4:
-                      return 'grid-cols-4';
-                    case 5:
-                      return 'grid-cols-5';
-                    case 6:
-                      return 'grid-cols-6';
-                    default:
-                      return 'grid-cols-4';
-                  }
-                };
-
-                return (
-                  <div className={`grid ${getGridColsClass(firmas.length)} gap-2.5 pt-1 w-full`}>
-                    {firmas.map((firma, idx) => {
-                      const cargoLower = (firma.cargo || '').toLowerCase();
-                      const aclaracionLower = (firma.aclaracion || '').toLowerCase();
-
-                      // Identificar si la firma configurada corresponde al funcionario custodio / receptor
-                      const esCustodio =
-                        cargoLower.includes('custodio') ||
-                        cargoLower.includes('recibe') ||
-                        cargoLower.includes('recepci') ||
-                        aclaracionLower.includes('recibe') ||
-                        aclaracionLower.includes('custodio');
-
-                      // Si el usuario configuró un nombre específico en Configuración, se respeta estrictamente.
-                      // Si no puso nombre en Configuración y es la firma del custodio, toma el funcionario asignado.
-                      // Si no puso nombre y es otra firma, deja el espacio limpio para firma y sello físico.
-                      let displayName = firma.nombre?.trim() || '';
-                      if (!displayName && esCustodio) {
-                        displayName = equipo.funcionario?.nombre || '';
-                      }
-
-                      return (
-                        <div
-                          key={firma.id || idx}
-                          className="bg-slate-50/70 border border-slate-200 rounded-lg p-2 text-center flex flex-col justify-between min-h-[135px] shadow-2xs"
-                        >
-                          {/* Espacio limpio y amplio para estampar sello físico y firma manuscrita */}
-                          <div className="h-20 w-full" />
-
-                          {/* Línea de rúbrica y datos del firmante configurado */}
-                          <div>
-                            <div className="border-t border-slate-400 w-4/5 mx-auto mb-1" />
-                            <span className="font-bold text-slate-900 text-[11px] block leading-tight min-h-[14px]">
-                              {displayName || '\u00A0'}
-                            </span>
-                            {/* El cargo configurado en Configuración se respeta estrictamente */}
-                            <span className="text-[9.5px] text-slate-600 block font-medium leading-tight">
-                              {firma.cargo}
-                            </span>
-                            {firma.aclaracion && (
-                              <span className="text-[9px] text-cyan-800 block font-bold uppercase tracking-wider mt-0.5">
-                                {firma.aclaracion}
-                              </span>
-                            )}
-                            {firma.dependencia && (
-                              <span className="text-[8.5px] text-slate-400 block font-medium">
-                                {firma.dependencia}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-
-              {/* 8. PIE DE PÁGINA CORPORATIVO (Fila Horizontal Continua) */}
-              <div className="pt-2">
-                <div className="h-1 bg-cyan-600 rounded-full w-full mb-2" />
-                <div className="flex flex-row items-center justify-between text-[10px] text-slate-600 gap-2 w-full pt-0.5">
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <MapPin className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>
-                      {institucion.nombre} · {institucion.ciudad || 'Bolivia'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <Globe className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>www.diaconia.org.bo</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 font-medium shrink-0">
-                    <Phone className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
-                    <span>(503) 2222-0000</span>
-                  </div>
-
-                  <div className="font-bold text-slate-800 text-[10px] shrink-0">
-                    Página 1 de 1
-                  </div>
-                </div>
-              </div>
-            </div>
+            </CorporatePdfShell>
           </div>
         )}
-
-        {/* Botón de cierre en pantalla */}
-        <div className="flex justify-end pt-1 print:hidden">
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Cerrar
-          </Button>
-        </div>
       </div>
     </Modal>
   );

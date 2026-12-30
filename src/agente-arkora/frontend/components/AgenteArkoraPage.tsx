@@ -5,6 +5,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { Breadcrumbs, Button, Tabs } from '@/frontend/components/ui';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import {
   Plus,
   EyeOff,
@@ -54,6 +55,8 @@ export function AgenteArkoraPage() {
   // Tab 1 por defecto: Equipos Recolectados (Telemetría enviada por los agentes instalados)
   const [activeTab, setActiveTab] = useState('equipos');
   const [showMetrics, setShowMetrics] = useState<boolean>(false);
+  const { canCreate } = useMyPermissions();
+  const canCreateAgente = canCreate('agente-arkora');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -163,7 +166,7 @@ export function AgenteArkoraPage() {
             </Button>
           )}
 
-          {activeTab === 'perfiles' && (
+          {canCreateAgente && activeTab === 'perfiles' && (
             <Button
               id="btn-new-agente-perfil"
               variant="primary"
@@ -175,7 +178,7 @@ export function AgenteArkoraPage() {
             </Button>
           )}
 
-          {activeTab === 'nodos' && (
+          {canCreateAgente && activeTab === 'nodos' && (
             <Button
               id="btn-new-punto-distribucion"
               variant="primary"
@@ -187,7 +190,7 @@ export function AgenteArkoraPage() {
             </Button>
           )}
 
-          {activeTab === 'paquetes' && (
+          {canCreateAgente && activeTab === 'paquetes' && (
             <Button
               id="btn-new-paquete-distribucion"
               variant="primary"

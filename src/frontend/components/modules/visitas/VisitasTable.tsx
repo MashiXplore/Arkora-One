@@ -8,6 +8,7 @@ import {
   useVisitas,
   useDeleteVisita,
 } from '@/frontend/hooks/useVisitas';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import { visitaService } from '@/frontend/services/visita.service';
 import {
   Table,
@@ -87,6 +88,9 @@ export function VisitasTable({
     getPageSizeServerSnapshot
   );
   const [itemToDelete, setItemToDelete] = useState<VisitaAgenciaWithRelations | null>(null);
+  const { canUpdate, canDelete } = useMyPermissions();
+  const canEditVisita = canUpdate('visitas');
+  const canDeleteVisita = canDelete('visitas');
 
   const setPage = (updater: number | ((prev: number) => number)) => {
     setPageState((prev) => {
@@ -276,23 +280,25 @@ export function VisitasTable({
       minWidth: 145,
       cell: (row) => (
         <div className="flex items-center gap-1 flex-wrap">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onEdit(row)}
-            leftIcon={
-              row.estado === 'cerrado' ? (
-                <Eye className="w-3.5 h-3.5 text-[#0078d4]" />
-              ) : (
-                <Edit2 className="w-3.5 h-3.5 text-[#0078d4]" />
-              )
-            }
-            className="px-2 h-7"
-            title={row.estado === 'cerrado' ? 'Ver informe cerrado' : 'Editar informe'}
-          >
-            {row.estado === 'cerrado' ? 'Ver' : 'Editar'}
-          </Button>
+          {(row.estado === 'cerrado' || canEditVisita) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(row)}
+              leftIcon={
+                row.estado === 'cerrado' ? (
+                  <Eye className="w-3.5 h-3.5 text-[#0078d4]" />
+                ) : (
+                  <Edit2 className="w-3.5 h-3.5 text-[#0078d4]" />
+                )
+              }
+              className="px-2 h-7"
+              title={row.estado === 'cerrado' ? 'Ver informe cerrado' : 'Editar informe'}
+            >
+              {row.estado === 'cerrado' ? 'Ver' : 'Editar'}
+            </Button>
+          )}
 
           <Button
             type="button"
@@ -305,7 +311,7 @@ export function VisitasTable({
             <Printer className="w-3.5 h-3.5 text-[#404752] dark:text-[#c0c7d4]" />
           </Button>
 
-          {row.estado === 'emitido' && (
+          {row.estado === 'emitido' && canEditVisita && (
             <Button
               type="button"
               variant="ghost"
@@ -318,7 +324,7 @@ export function VisitasTable({
             </Button>
           )}
 
-          {row.estado === 'borrador' && (
+          {row.estado === 'borrador' && canDeleteVisita && (
             <Button
               type="button"
               variant="ghost"

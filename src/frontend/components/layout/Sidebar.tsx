@@ -44,6 +44,7 @@ import { DASHBOARD_QUERY_KEY } from '@/frontend/hooks/useDashboard';
 import { USERS_QUERY_KEY } from '@/frontend/hooks/useUsers';
 import { AGENTE_ARKORA_QUERY_KEY } from '@/agente-arkora/frontend/hooks/useAgenteArkora';
 import { useConfig } from '@/frontend/hooks/useConfig';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -56,56 +57,67 @@ const navItems = [
   {
     label: 'Dashboard',
     href: '/dashboard',
+    moduleSlug: 'dashboard',
     icon: LayoutDashboard,
   },
   {
     label: 'Usuarios y Roles',
     href: '/users',
+    moduleSlug: 'users',
     icon: Users,
   },
   {
     label: 'Funcionarios',
     href: '/funcionarios',
+    moduleSlug: 'funcionarios',
     icon: UserCheck,
   },
   {
     label: 'Equipo',
     href: '/inventory',
+    moduleSlug: 'inventory',
     icon: Laptop,
   },
   {
     label: 'Agente Arkora',
     href: '/agente-arkora',
+    moduleSlug: 'agente-arkora',
     icon: Cpu,
   },
   {
     label: 'Órdenes de Servicio',
     href: '/work-orders',
+    moduleSlug: 'work-orders',
     icon: Wrench,
   },
   {
     label: 'Informes Técnicos',
     href: '/informes',
+    moduleSlug: 'informes',
     icon: FileText,
   },
   {
     label: 'Incidencias',
     href: '/incidents',
+    moduleSlug: 'incidents',
     icon: AlertTriangle,
   },
   {
     label: 'Visitas a Agencias',
     href: '/visitas',
+    moduleSlug: 'visitas',
     icon: Building2,
   },
   {
     label: 'App Móvil',
     href: '/app-movil',
+    moduleSlug: 'app-movil',
     icon: Smartphone,
   },
   {
     label: 'Reportes',
     href: '/reports',
+    moduleSlug: 'reports',
     icon: BarChart3,
   },
 ];
@@ -119,6 +131,15 @@ export function Sidebar({
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const { config } = useConfig();
+  const { isLoading: isPermLoading, isAdmin, canRead } = useMyPermissions();
+
+  const visibleNavItems = isPermLoading
+    ? []
+    : isAdmin
+      ? navItems
+      : navItems.filter((item) => canRead(item.moduleSlug));
+
+  const showSettings = !isPermLoading && (isAdmin || canRead('settings'));
 
   const logoPrincipal =
     config.institucion.usarLogoSistemaComoPrincipal !== false
@@ -249,7 +270,17 @@ export function Sidebar({
 
       {/* Navigation Links */}
       <nav className="flex-1 px-2 py-2.5 space-y-1 overflow-y-auto">
-        {navItems.map((item) => {
+        {isPermLoading ? (
+          <div className="space-y-1.5 px-1">
+            {[...Array(5)].map((_, idx) => (
+              <div
+                key={idx}
+                className="h-8 rounded-[4px] bg-[#edebe9] dark:bg-[#252726] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          visibleNavItems.map((item) => {
           const isActive =
             pathname === item.href ||
             pathname.startsWith(`${item.href}/`) ||
@@ -290,10 +321,12 @@ export function Sidebar({
               )}
             </Link>
           );
-        })}
+          })
+        )}
       </nav>
 
       {/* Pinned Configuración at the bottom */}
+      {showSettings && (
       <div className="px-2 py-2 border-t border-[#edebe9] dark:border-[#2f3130] shrink-0">
         <Link
           href="/settings"
@@ -320,6 +353,7 @@ export function Sidebar({
           )}
         </Link>
       </div>
+      )}
 
       {/* Footer Info */}
       <div className="p-2.5 border-t border-[#edebe9] dark:border-[#2f3130] shrink-0">

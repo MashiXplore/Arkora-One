@@ -4,17 +4,14 @@
 
 import { NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { roleService } from '@/backend/services/role.service';
 
 export async function POST() {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'users', 'create');
+    if (denied) return denied;
 
     const createdUsers = await roleService.seedDemoUsers();
     return NextResponse.json({

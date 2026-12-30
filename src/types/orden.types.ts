@@ -31,6 +31,7 @@ export interface Orden {
 
 export interface Informe {
   id: number;
+  numero_informe?: string | null;
   tipo_informe: string;
   titulo: string;
   descripcion: string | null;
@@ -52,6 +53,7 @@ export interface OrdenWithRelations extends Orden {
     id: number;
     numero_etiqueta: string;
     numero_serie: string | null;
+    fecha_ingreso?: string | Date | null;
     imagen?: string | null;
     marca: { id: number; nombre: string };
     modelo: { id: number; nombre: string };
@@ -87,6 +89,7 @@ export interface InformeWithRelations extends Informe {
       id: number;
       numero_etiqueta: string;
       numero_serie?: string | null;
+      fecha_ingreso?: string | Date | null;
       imagen?: string | null;
       marca: { id: number; nombre: string };
       modelo: { id: number; nombre: string };

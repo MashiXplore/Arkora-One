@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
+import { requirePermission } from '@/backend/middleware/permission.middleware';
 import { incidenciaService } from '@/backend/services/incidencia.service';
 import { updateIncidenciaSchema } from '@/backend/validators/incidencia.validator';
 
@@ -14,12 +15,8 @@ interface RouteParams {
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'incidents', 'read');
+    if (denied) return denied;
 
     const { id } = await params;
     const incidencia = await incidenciaService.getIncidenciaById(Number(id));
@@ -47,12 +44,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'incidents', 'update');
+    if (denied) return denied;
 
     const { id } = await params;
     const body = await request.json();
@@ -96,12 +89,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: { code: 'UNAUTHORIZED', message: 'No autorizado' } },
-        { status: 401 }
-      );
-    }
+    const denied = await requirePermission(session, 'incidents', 'delete');
+    if (denied) return denied;
 
     const { id } = await params;
     await incidenciaService.deleteIncidencia(Number(id));

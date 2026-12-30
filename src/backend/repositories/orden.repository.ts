@@ -90,34 +90,31 @@ const informeInclude = {
 } as const;
 
 export const ordenRepository = {
-  /** Genera el siguiente correlativo secuencial institucional (ej. ORD-2026-0001) */
+  /** Genera el siguiente correlativo secuencial institucional (ORD-1000, ORD-1001, ...) */
   async generateNextNumeroOrden(): Promise<string> {
-    const currentYear = new Date().getFullYear();
-    const prefix = `ORD-${currentYear}-`;
-
-    const lastOrder = await prisma.orden.findFirst({
+    const existing = await prisma.orden.findMany({
       where: {
         numero_orden: {
-          startsWith: prefix,
+          startsWith: 'ORD-',
         },
-      },
-      orderBy: {
-        id: 'desc',
       },
       select: {
         numero_orden: true,
       },
     });
 
-    if (!lastOrder) {
-      return `${prefix}0001`;
+    let maxSeq = 999;
+    for (const row of existing) {
+      const match = /^ORD-(\d+)$/.exec(row.numero_orden.trim());
+      if (match) {
+        const val = parseInt(match[1], 10);
+        if (!isNaN(val) && val > maxSeq) {
+          maxSeq = val;
+        }
+      }
     }
 
-    const parts = lastOrder.numero_orden.split('-');
-    const currentSeq = parseInt(parts[parts.length - 1] || '0', 10);
-    const nextSeq = isNaN(currentSeq) ? 1 : currentSeq + 1;
-
-    return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+    return `ORD-${maxSeq + 1}`;
   },
 
   async findMany(params: {
@@ -221,29 +218,41 @@ export const ordenRepository = {
   },
 
   async create(data: CreateOrdenInput) {
-    const numero_orden = data.numero_orden?.trim() || (await this.generateNextNumeroOrden());
-
-    return prisma.orden.create({
-      data: {
-        numero_orden,
-        fecha: data.fecha,
-        estado: data.estado,
-        tipo_servicio: data.tipo_servicio,
-        prioridad: data.prioridad,
-        diagnostico_inicial: data.diagnostico_inicial,
-        fecha_estimada_entrega: data.fecha_estimada_entrega,
-        especificaciones: data.especificaciones
-          ? typeof data.especificaciones === 'object'
-            ? JSON.stringify(data.especificaciones)
-            : String(data.especificaciones)
-          : null,
-        id_recepcion: data.id_recepcion,
-        id_tecnico: data.id_tecnico || null,
-        id_equipo: data.id_equipo,
-        id_funcionario: data.id_funcionario,
-      },
-      include: ordenInclude,
-    });
+    const maxAttempts = 5;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const numero_orden = data.numero_orden?.trim() || (await this.generateNextNumeroOrden());
+      try {
+        return await prisma.orden.create({
+          data: {
+            numero_orden,
+            fecha: data.fecha,
+            estado: data.estado,
+            tipo_servicio: data.tipo_servicio,
+            prioridad: data.prioridad,
+            diagnostico_inicial: data.diagnostico_inicial,
+            fecha_estimada_entrega: data.fecha_estimada_entrega,
+            especificaciones: data.especificaciones
+              ? typeof data.especificaciones === 'object'
+                ? JSON.stringify(data.especificaciones)
+                : String(data.especificaciones)
+              : null,
+            id_recepcion: data.id_recepcion,
+            id_tecnico: data.id_tecnico || null,
+            id_equipo: data.id_equipo,
+            id_funcionario: data.id_funcionario,
+          },
+          include: ordenInclude,
+        });
+      } catch (err: unknown) {
+        const isUniqueError =
+          typeof err === 'object' && err !== null && 'code' in err && (err as { code?: string }).code === 'P2002';
+        if (isUniqueError && !data.numero_orden?.trim() && attempt < maxAttempts - 1) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error('No se pudo generar un número único de orden');
   },
 
   async update(id: number, data: UpdateOrdenInput) {
@@ -448,22 +457,65 @@ export const informeRepository = {
     });
   },
 
-  async create(data: CreateInformeInput) {
-    return prisma.informe.create({
-      data: {
-        tipo_informe: data.tipo_informe,
-        titulo: data.titulo,
-        descripcion: data.descripcion,
-        diagnostico_final: data.diagnostico_final,
-        solucion_aplicada: data.solucion_aplicada,
-        fecha: data.fecha,
-        archivo_ruta: data.archivo_ruta,
-        user_id: data.user_id,
-        orden_id: data.orden_id,
-        agencia_id: data.agencia_id || null,
+  /** Genera el siguiente correlativo secuencial institucional (INF-1000, INF-1001, ...) */
+  async generateNextNumeroInforme(): Promise<string> {
+    const existing = await prisma.informe.findMany({
+      where: {
+        numero_informe: {
+          startsWith: 'INF-',
+        },
       },
-      include: informeInclude,
+      select: {
+        numero_informe: true,
+      },
     });
+
+    let maxSeq = 999;
+    for (const row of existing) {
+      if (!row.numero_informe) continue;
+      const match = /^INF-(\d+)$/.exec(row.numero_informe.trim());
+      if (match) {
+        const val = parseInt(match[1], 10);
+        if (!isNaN(val) && val > maxSeq) {
+          maxSeq = val;
+        }
+      }
+    }
+
+    return `INF-${maxSeq + 1}`;
+  },
+
+  async create(data: CreateInformeInput) {
+    const maxAttempts = 5;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const numero_informe = await this.generateNextNumeroInforme();
+      try {
+        return await prisma.informe.create({
+          data: {
+            numero_informe,
+            tipo_informe: data.tipo_informe,
+            titulo: data.titulo,
+            descripcion: data.descripcion,
+            diagnostico_final: data.diagnostico_final,
+            solucion_aplicada: data.solucion_aplicada,
+            fecha: data.fecha,
+            archivo_ruta: data.archivo_ruta,
+            user_id: data.user_id,
+            orden_id: data.orden_id,
+            agencia_id: data.agencia_id || null,
+          },
+          include: informeInclude,
+        });
+      } catch (err: unknown) {
+        const isUniqueError =
+          typeof err === 'object' && err !== null && 'code' in err && (err as { code?: string }).code === 'P2002';
+        if (isUniqueError && attempt < maxAttempts - 1) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error('No se pudo generar un número único de informe');
   },
 
   async update(id: number, data: UpdateInformeInput) {

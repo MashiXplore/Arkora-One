@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useUpdateOrden } from '@/frontend/hooks/useOrdenes';
 import { useUpdateBitacora } from '@/frontend/hooks/useBitacora';
+import { useMyPermissions } from '@/frontend/hooks/useAuth';
 import type {
   OrdenWithRelations,
   UnifiedOperacionItem,
@@ -65,6 +66,9 @@ export function OrdenDetailModal({
   onPrintActa,
   onViewCustodiaHistory,
 }: OrdenDetailModalProps) {
+  const { canCreate, canUpdate } = useMyPermissions();
+  const canEditOrder = canUpdate('work-orders');
+  const canEmitInforme = canCreate('informes') || canCreate('work-orders');
   const updateOrdenMutation = useUpdateOrden();
   const updateBitacoraMutation = useUpdateBitacora();
 
@@ -301,7 +305,7 @@ export function OrdenDetailModal({
               </Button>
             ) : isOrdenClosed ? (
               <span className="text-[11px] text-[#605e5c]">Orden cerrada</span>
-            ) : (
+            ) : canEmitInforme ? (
               <Button
                 variant="primary"
                 size="sm"
@@ -313,7 +317,7 @@ export function OrdenDetailModal({
               >
                 Convertir en Informe
               </Button>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -355,7 +359,7 @@ export function OrdenDetailModal({
               </>
             )}
 
-            {orden && !isOrdenClosed && (
+            {orden && !isOrdenClosed && canEditOrder && (
               <Button
                 variant="outline"
                 size="sm"
@@ -379,6 +383,7 @@ export function OrdenDetailModal({
             )}
 
             {bitacora &&
+              canEditOrder &&
               (bitacora.estado === 'prestado' ||
                 bitacora.estado === 'en_laboratorio' ||
                 bitacora.estado === 'activo') && (
@@ -412,17 +417,19 @@ export function OrdenDetailModal({
               )}
           </div>
 
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<Edit2 className="w-3.5 h-3.5" />}
-            onClick={() => {
-              onClose();
-              onEdit(item);
-            }}
-          >
-            {item.categoria === 'asignacion' ? 'Mover Custodia' : 'Editar'}
-          </Button>
+          {canEditOrder && (
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+              onClick={() => {
+                onClose();
+                onEdit(item);
+              }}
+            >
+              {item.categoria === 'asignacion' ? 'Mover Custodia' : 'Editar'}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

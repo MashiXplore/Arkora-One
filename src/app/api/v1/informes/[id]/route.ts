@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
-import { requirePermission } from '@/backend/middleware/permission.middleware';
+import { requirePermission, requireAnyPermission } from '@/backend/middleware/permission.middleware';
 import { ordenService } from '@/backend/services/orden.service';
 import { updateInformeSchema } from '@/backend/validators/orden.validator';
 
@@ -15,7 +15,7 @@ interface RouteParams {
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'work-orders', 'read');
+    const denied = await requireAnyPermission(session, ['informes', 'work-orders'], 'read');
     if (denied) return denied;
 
     const { id } = await params;
@@ -44,7 +44,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'work-orders', 'update');
+    const denied = await requirePermission(session, 'informes', 'update');
     if (denied) return denied;
 
     const { id } = await params;
@@ -89,7 +89,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'work-orders', 'delete');
+    const denied = await requirePermission(session, 'informes', 'delete');
     if (denied) return denied;
 
     const { id } = await params;

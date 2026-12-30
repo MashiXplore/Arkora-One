@@ -5,14 +5,18 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySession } from '@/backend/middleware/auth.middleware';
-import { requirePermission } from '@/backend/middleware/permission.middleware';
+import { requirePermission, requireAnyPermission } from '@/backend/middleware/permission.middleware';
 import { funcionarioService } from '@/backend/services/funcionario.service';
 import { createFuncionarioSchema } from '@/backend/validators/funcionario.validator';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await verifySession();
-    const denied = await requirePermission(session, 'funcionarios', 'read');
+    const denied = await requireAnyPermission(
+      session,
+      ['funcionarios', 'inventory', 'work-orders', 'incidents', 'informes', 'visitas'],
+      'read'
+    );
     if (denied) return denied;
 
     const { searchParams } = new URL(request.url);
